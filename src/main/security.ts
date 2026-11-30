@@ -20,12 +20,18 @@ export const PATH_ARGS: Record<string, string[]> = {
   get_file_info: ['path'],
   edit_block: ['file_path'],
   delete_path: ['path'],
+  ghidra_analyze: ['path'],
+  ghidra_functions: ['path'],
+  ghidra_decompile: ['path'],
+  ghidra_strings: ['path'],
 };
 
 const READ_ONLY_TOOLS = new Set([
   'read_file', 'read_multiple_files', 'list_directory', 'start_search', 'get_more_search_results', 'stop_search',
   'list_searches', 'get_file_info', 'read_process_output', 'list_sessions', 'list_processes', 'get_config',
   'get_usage_stats', 'get_recent_tool_calls',
+  // Outils Ghidra de KronAi : ils lisent le binaire et écrivent seulement dans le dossier temporaire de KronAi.
+  'ghidra_analyze', 'ghidra_functions', 'ghidra_decompile', 'ghidra_strings',
 ]);
 
 const WRITE_TOOLS = new Set(['write_file', 'write_pdf', 'edit_block', 'create_directory']);
@@ -87,6 +93,13 @@ const DESTRUCTIVE_CMD = [
   /\bstop-(process|computer)\b|\btaskkill\b|\bshutdown\b|\brestart-computer\b/i,
   /\bmove-item\b|\bmove\b|\bmv\b/i,
   /\bset-content\b|\bout-file\b/i,
+  // macOS / Linux
+  /\bdiskutil\b|\bhdiutil\s+(erase|create)\b/i,
+  /\bdefaults\s+(write|delete)\b/i,
+  /\bchflags\b|\bxattr\s+-d/i,
+  /\btruncate\b|\b(dd)\s+.*of=/i,
+  /\bkillall\b|\bpkill\b/i,
+  /\bbrew\s+(uninstall|remove|rm)\b/i,
 ];
 
 const ADMIN_CMD = [
@@ -95,9 +108,18 @@ const ADMIN_CMD = [
   /\bset-executionpolicy\b/i, /\bbcdedit\b/i, /\bdiskpart\b/i, /\bnetsh\b/i, /\bsc(\.exe)?\s+(create|delete|config|stop)\b/i,
   /\b(enable|disable)-windowsoptionalfeature\b/i, /\bset-mppreference\b/i, /\bnew-netfirewallrule\b/i,
   /\bicacls\b/i, /\btakeown\b/i, /\bwmic\b/i,
+  // macOS / Linux
+  /\bcsrutil\b/i, /\bspctl\b/i, /\bnvram\b/i, /\bdscl\b/i, /\bdseditgroup\b/i,
+  /\blaunchctl\s+(load|unload|bootout|enable|disable|remove)\b/i,
+  /\bsystemsetup\b/i, /\bchown\b/i, /\bchmod\s+[0-7]*[^0-7]*\b(\/|\$)/i,
+  /\bsystemctl\b/i, /\bvisudo\b/i, /\bmount\b|\bumount\b/i,
 ];
 
-const IRREVERSIBLE_CMD = [/\bformat(-volume)?\b/i, /\bdiskpart\b/i, /\b(remove-item|rm|rmdir|rd|del|erase)\b/i, /\bgit\s+(reset\s+--hard|clean)/i, /\bcipher\s+\/w/i];
+const IRREVERSIBLE_CMD = [
+  /\bformat(-volume)?\b/i, /\bdiskpart\b/i, /\b(remove-item|rm|rmdir|rd|del|erase)\b/i,
+  /\bgit\s+(reset\s+--hard|clean)/i, /\bcipher\s+\/w/i,
+  /\bdiskutil\s+(erase|reformat|partition)/i, /\b(srm|shred)\b/i, /\b(dd)\s+.*of=\/dev/i,
+];
 
 export function matchesAutoApprove(command: string, list: string[]): boolean {
   const c = command.trim();
@@ -163,7 +185,7 @@ export function evaluate(tool: string, args: any, s: Settings, opts: { readOnlyH
   if (s.accessMode === 'readonly') return block(`Mode lecture seule : « ${tool} » est une opération de modification.`);
 
   if (tool === 'delete_path') {
-    return { allowed: true, needsConfirm: true, risk: 'destructive', reasons: ['Suppression (envoi à la Corbeille Windows, récupérable)'], files };
+    return { allowed: true, needsConfirm: true, risk: 'destructive', reasons: [`Suppression (envoi à la Corbeille ${process.platform === 'darwin' ? 'macOS' : 'Windows'}, récupérable)`], files };
   }
   if (tool === 'move_file') {
     return { allowed: true, needsConfirm: true, risk: 'destructive', reasons: ['Déplacement / renommage de fichier'], files };
@@ -233,6 +255,7 @@ export function buildPreview(tool: string, args: any): string | undefined {
     if (tool === 'interact_with_process') return `PID ${args.pid} ← ${args.input}`;
     if (tool === 'move_file') return `${args.source}\n→ ${args.destination}`;
     if (tool === 'delete_path') return `${args.path}\n(sera envoyé à la Corbeille)`;
+    if (String(tool).startsWith('ghidra_')) return `Analyse Ghidra en lecture seule : ${args.path}`;
   } catch (e: any) {
     return `(aperçu indisponible : ${e.message})`;
   }

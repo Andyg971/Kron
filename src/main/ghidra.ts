@@ -1,0 +1,458 @@
+// Intégration Ghidra : décompilation réelle d'un binaire via « analyzeHeadless »,
+// l'analyseur en ligne de commande livré avec Ghidra (dossier support/).
+// Aucune API n'est inventée : on lance l'outil officiel avec un script Ghidra fourni par KronAi.
+import { app } from 'electron';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, execFile } from 'node:child_process';
+import { loadSettings } from './store';
+import { expandPath, isInsideAllowed } from './security';
+import type { GhidraAnalysis, GhidraEvent, GhidraFunction, GhidraStatus } from '../shared/types';
+
+/** Script Ghidra (Java) écrit sur disque à chaque analyse. Ghidra le compile lui-même. */
+const SCRIPT_NAME = 'KronAiExport.java';
+export const SCRIPT_SOURCE = `// Généré par KronAi — exporte fonctions, chaînes et décompilation d'un programme.
+//@category KronAi
+import java.io.*;
+import java.util.*;
+import ghidra.app.script.GhidraScript;
+import ghidra.app.decompiler.*;
+import ghidra.program.model.listing.*;
+
+public class KronAiExport extends GhidraScript {
+
+  private static String esc(String s) {
+    if (s == null) return "";
+    return s.replace("\\\\", "\\\\\\\\").replace("\\r", "").replace("\\n", "\\\\n").replace("\\t", " ");
+  }
+
+  private static long size(Function f) {
+    try { return f.getBody().getNumAddresses(); } catch (Exception e) { return 0; }
+  }
+
+  public void run() throws Exception {
+    String[] a = getScriptArgs();
+    String outPath = a.length > 0 ? a[0] : "kronai-out.txt";
+    int maxFun = a.length > 1 ? Integer.parseInt(a[1]) : 300;
+    int maxChars = a.length > 2 ? Integer.parseInt(a[2]) : 1500000;
+
+    PrintWriter w = new PrintWriter(new OutputStreamWriter(new FileOutputStream(outPath), "UTF-8"));
+    try {
+      w.println("##KRONAI 1");
+      w.println("##PROGRAM");
+      w.println("name\\t" + esc(currentProgram.getName()));
+      try { w.println("format\\t" + esc(currentProgram.getExecutableFormat())); } catch (Exception e) { }
+      try { w.println("language\\t" + esc(String.valueOf(currentProgram.getLanguageID()))); } catch (Exception e) { }
+      try { w.println("compiler\\t" + esc(String.valueOf(currentProgram.getCompilerSpec().getCompilerSpecID()))); } catch (Exception e) { }
+      try { w.println("md5\\t" + esc(String.valueOf(currentProgram.getExecutableMD5()))); } catch (Exception e) { }
+      try { w.println("base\\t" + esc(String.valueOf(currentProgram.getImageBase()))); } catch (Exception e) { }
+
+      List<Function> funs = new ArrayList<Function>();
+      FunctionIterator it = currentProgram.getFunctionManager().getFunctions(true);
+      while (it.hasNext() && !monitor.isCancelled()) funs.add(it.next());
+      w.println("##FUNCTIONS " + funs.size());
+      for (int i = 0; i < funs.size(); i++) {
+        Function f = funs.get(i);
+        String kind = "-";
+        try { if (f.isThunk()) kind = "thunk"; else if (f.isExternal()) kind = "external"; } catch (Exception e) { }
+        w.println(String.valueOf(f.getEntryPoint()) + "\\t" + size(f) + "\\t" + kind + "\\t" + esc(f.getName()));
+      }
+
+      int nStr = 0;
+      StringBuilder strs = new StringBuilder();
+      try {
+        DataIterator di = currentProgram.getListing().getDefinedData(true);
+        while (di.hasNext() && nStr < 4000 && !monitor.isCancelled()) {
+          Data d = di.next();
+          try {
+            Object v = d.getValue();
+            if (v instanceof String) {
+              String s = (String) v;
+              if (s.trim().length() >= 4) {
+                strs.append(String.valueOf(d.getAddress())).append("\\t").append(esc(s)).append("\\n");
+                nStr++;
+              }
+            }
+          } catch (Exception e) { }
+        }
+      } catch (Exception e) { }
+      w.println("##STRINGS " + nStr);
+      w.print(strs);
+
+      List<Function> todo = new ArrayList<Function>();
+      for (int i = 0; i < funs.size(); i++) {
+        Function f = funs.get(i);
+        boolean skip = false;
+        try { skip = f.isThunk() || f.isExternal(); } catch (Exception e) { }
+        if (!skip) todo.add(f);
+      }
+      Collections.sort(todo, new Comparator<Function>() {
+        public int compare(Function x, Function y) { return Long.compare(size(y), size(x)); }
+      });
+      if (todo.size() > maxFun) todo = new ArrayList<Function>(todo.subList(0, maxFun));
+
+      DecompInterface dec = new DecompInterface();
+      dec.setOptions(new DecompileOptions());
+      boolean opened = false;
+      try { opened = dec.openProgram(currentProgram); } catch (Exception e) { }
+      if (!opened) {
+        w.println("##DECOMPILE 0");
+        w.println("##NOTE Le décompilateur Ghidra n'a pas pu démarrer.");
+      } else {
+        StringBuilder code = new StringBuilder();
+        int done = 0;
+        println("KRONAI_TOTAL " + todo.size());
+        for (int i = 0; i < todo.size(); i++) {
+          if (monitor.isCancelled() || code.length() > maxChars) break;
+          Function f = todo.get(i);
+          try {
+            DecompileResults r = dec.decompileFunction(f, 30, monitor);
+            if (r != null && r.decompileCompleted() && r.getDecompiledFunction() != null) {
+              code.append("//== ").append(f.getName()).append(" @ ").append(String.valueOf(f.getEntryPoint()));
+              code.append(" (").append(size(f)).append(" octets)\\n");
+              code.append(r.getDecompiledFunction().getC()).append("\\n");
+              done++;
+            }
+          } catch (Exception e) { }
+          if (i % 10 == 0) println("KRONAI_PROGRESS " + (i + 1) + "/" + todo.size());
+        }
+        try { dec.dispose(); } catch (Exception e) { }
+        w.println("##DECOMPILE " + done);
+        w.print(code);
+      }
+      w.println("##END");
+    } finally {
+      w.close();
+    }
+    println("KRONAI_DONE");
+  }
+}
+`;
+
+// ---------- Détection de l'installation ----------
+
+const DIR_RX = /^ghidra[-_ ]?\d|^ghidra$/i;
+
+function candidateRoots(): string[] {
+  const home = os.homedir();
+  const roots: string[] = [];
+  const add = (...p: string[]) => roots.push(path.join(...p));
+  if (process.platform === 'win32') {
+    for (const d of ['C:\\', 'D:\\']) roots.push(d);
+    add(process.env['ProgramFiles'] || 'C:\\Program Files');
+    add(process.env['LOCALAPPDATA'] || path.join(home, 'AppData', 'Local'));
+    add(home);
+    add(home, 'Desktop');
+    add(home, 'Desktop', 'Pentest');
+    add(home, 'Documents');
+    add(home, 'Downloads');
+    add('C:\\tools');
+  } else if (process.platform === 'darwin') {
+    roots.push('/Applications', '/opt', '/opt/homebrew/Caskroom/ghidra', '/usr/local/Caskroom/ghidra');
+    add(home);
+    add(home, 'Applications');
+    add(home, 'Desktop');
+    add(home, 'Desktop', 'Pentest');
+    add(home, 'Downloads');
+  } else {
+    roots.push('/opt', '/usr/share', '/usr/local');
+    add(home);
+    add(home, 'Desktop');
+  }
+  return roots;
+}
+
+export function headlessPath(dir: string): string {
+  return path.join(dir, 'support', process.platform === 'win32' ? 'analyzeHeadless.bat' : 'analyzeHeadless');
+}
+
+function isGhidraDir(dir: string): boolean {
+  try { return fs.statSync(headlessPath(dir)).isFile(); } catch { return false; }
+}
+
+function readVersion(dir: string): string | undefined {
+  for (const rel of [['Ghidra', 'application.properties'], ['application.properties']]) {
+    try {
+      const txt = fs.readFileSync(path.join(dir, ...rel), 'utf8');
+      const m = /application\.version\s*=\s*(.+)/.exec(txt);
+      if (m) return m[1].trim();
+    } catch { /* fichier absent */ }
+  }
+  return undefined;
+}
+
+/** Un dossier Ghidra peut être le dossier d'installation, son parent, ou le script analyzeHeadless. */
+function resolveGiven(p: string): string | null {
+  const full = expandPath(p);
+  if (isGhidraDir(full)) return full;
+  // chemin du script analyzeHeadless donné directement
+  if (/analyzeHeadless(\.bat)?$/i.test(full)) {
+    const dir = path.dirname(path.dirname(full));
+    if (isGhidraDir(dir)) return dir;
+  }
+  // macOS : Caskroom/ghidra/<version>/ghidra_x_PUBLIC
+  try {
+    for (const e of fs.readdirSync(full, { withFileTypes: true })) {
+      if (!e.isDirectory()) continue;
+      const child = path.join(full, e.name);
+      if (isGhidraDir(child)) return child;
+      try {
+        for (const g of fs.readdirSync(child, { withFileTypes: true })) {
+          if (g.isDirectory() && DIR_RX.test(g.name) && isGhidraDir(path.join(child, g.name))) return path.join(child, g.name);
+        }
+      } catch { /* dossier illisible */ }
+    }
+  } catch { /* pas un dossier */ }
+  return null;
+}
+
+let cachedStatus: GhidraStatus | null = null;
+
+export async function detect(force = false): Promise<GhidraStatus> {
+  if (cachedStatus && !force) return cachedStatus;
+  const searched: string[] = [];
+  const tryDir = (p: string | undefined | null): string | null => {
+    if (!p) return null;
+    searched.push(p);
+    return resolveGiven(p);
+  };
+
+  let dir = tryDir(loadSettings().ghidraPath) || tryDir(process.env.GHIDRA_INSTALL_DIR);
+  if (!dir) {
+    for (const root of candidateRoots()) {
+      searched.push(root);
+      if (isGhidraDir(root)) { dir = root; break; }
+      let entries: fs.Dirent[] = [];
+      try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { continue; }
+      // Le plus récent d'abord (ghidra_11.4 avant ghidra_10.1).
+      const names = entries.filter((e) => (e.isDirectory() || e.isSymbolicLink()) && DIR_RX.test(e.name)).map((e) => e.name).sort().reverse();
+      for (const n of names) {
+        const found = resolveGiven(path.join(root, n));
+        if (found) { dir = found; break; }
+      }
+      if (dir) break;
+    }
+  }
+
+  const java = await javaVersion();
+  if (!dir) {
+    cachedStatus = { found: false, searched, java, error: 'Installation de Ghidra introuvable.' };
+    return cachedStatus;
+  }
+  cachedStatus = { found: true, dir, headless: headlessPath(dir), version: readVersion(dir), java, searched };
+  return cachedStatus;
+}
+
+/** Dernier résultat de détection, sans relancer la recherche (utilisé pour exposer ou non les outils à l'IA). */
+export function statusSync(): GhidraStatus | null { return cachedStatus; }
+
+/** À appeler quand l'utilisateur change le chemin de Ghidra. */
+export function invalidate() { cachedStatus = null; }
+
+function javaVersion(): Promise<string | null> {
+  const bin = process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', 'java') : 'java';
+  return new Promise((resolve) => {
+    execFile(bin, ['-version'], { timeout: 8000, windowsHide: true }, (err, stdout, stderr) => {
+      if (err) return resolve(null);
+      const m = /version "?([\d._]+)/.exec(String(stderr || stdout));
+      resolve(m ? m[1] : String(stderr || stdout).split('\n')[0].trim() || null);
+    });
+  });
+}
+
+// ---------- Analyse d'un binaire ----------
+
+const jobs = new Map<string, { kill: () => void }>();
+export function cancel(id: string) { jobs.get(id)?.kill(); }
+
+const cache = new Map<string, GhidraAnalysis>();
+const cacheKey = (p: string) => {
+  try { const st = fs.statSync(p); return `${p}|${st.mtimeMs}|${st.size}`; } catch { return p; }
+};
+export function cached(binary: string): GhidraAnalysis | null {
+  return cache.get(cacheKey(expandPath(binary))) ?? null;
+}
+
+export function parseOutput(binary: string, txt: string, ms: number): GhidraAnalysis {
+  const unesc = (s: string) => s.replace(/\\n/g, '\n').replace(/\\\\/g, '\\');
+  const program: Record<string, string> = {};
+  const functions: GhidraFunction[] = [];
+  const strings: { addr: string; text: string }[] = [];
+  const decompiled: { name: string; addr: string; code: string }[] = [];
+  const notes: string[] = [];
+  let section = '';
+  let current: { name: string; addr: string; code: string } | null = null;
+  for (const raw of txt.split(/\r?\n/)) {
+    if (raw.startsWith('##')) {
+      const [tag] = raw.slice(2).split(' ', 1);
+      if (tag === 'NOTE') notes.push(raw.slice(7).trim());
+      else section = tag;
+      if (current) { decompiled.push(current); current = null; }
+      continue;
+    }
+    if (section === 'PROGRAM') {
+      const i = raw.indexOf('\t');
+      if (i > 0) program[raw.slice(0, i)] = unesc(raw.slice(i + 1));
+    } else if (section === 'FUNCTIONS') {
+      const p = raw.split('\t');
+      if (p.length >= 4) functions.push({ addr: p[0], size: Number(p[1]) || 0, kind: p[2], name: unesc(p.slice(3).join('\t')) });
+    } else if (section === 'STRINGS') {
+      const i = raw.indexOf('\t');
+      if (i > 0) strings.push({ addr: raw.slice(0, i), text: unesc(raw.slice(i + 1)) });
+    } else if (section === 'DECOMPILE') {
+      const m = /^\/\/== (.+) @ (\S+) \((\d+) octets\)$/.exec(raw);
+      if (m) {
+        if (current) decompiled.push(current);
+        current = { name: m[1], addr: m[2], code: '' };
+      } else if (current) current.code += raw + '\n';
+    }
+  }
+  if (current) decompiled.push(current);
+  return { binary, program, functions, strings, decompiled, notes, ms };
+}
+
+export interface AnalyzeOptions {
+  id: string;
+  binary: string;
+  maxFunctions?: number;
+  timeoutSec?: number;
+  force?: boolean;
+}
+
+/** Lance Ghidra sur un binaire et renvoie fonctions, chaînes et pseudo-code C. */
+export async function analyze(opts: AnalyzeOptions, emit: (e: GhidraEvent) => void = () => {}): Promise<GhidraAnalysis> {
+  const s = loadSettings();
+  const binary = expandPath(opts.binary);
+  const step = (text: string, pct?: number) => emit({ type: 'progress', jobId: opts.id, step: text, pct });
+
+  if (!fs.existsSync(binary) || !fs.statSync(binary).isFile()) throw new Error(`Fichier introuvable : ${binary}`);
+  if (!isInsideAllowed(binary, s.allowedFolders)) {
+    throw new Error(`Ce binaire est hors des dossiers autorisés : ${binary}. Ajoutez son dossier dans Paramètres → Dossiers autorisés.`);
+  }
+  const sizeMb = fs.statSync(binary).size / 1e6;
+  if (sizeMb > 400) throw new Error(`Binaire trop volumineux pour une analyse automatique (${sizeMb.toFixed(0)} Mo).`);
+
+  if (!opts.force) {
+    const hit = cache.get(cacheKey(binary));
+    if (hit) { emit({ type: 'done', jobId: opts.id, analysis: hit }); return hit; }
+  }
+
+  const g = await detect();
+  if (!g.found || !g.headless) throw new Error('Ghidra est introuvable. Indiquez son dossier d’installation dans Paramètres → Ghidra.');
+
+  const work = fs.mkdtempSync(path.join(app.getPath('temp'), 'kronai-ghidra-'));
+  const scriptDir = path.join(work, 'scripts');
+  fs.mkdirSync(scriptDir, { recursive: true });
+  fs.writeFileSync(path.join(scriptDir, SCRIPT_NAME), SCRIPT_SOURCE, 'utf8');
+  const outFile = path.join(work, 'export.txt');
+  const maxFun = Math.max(1, Math.min(2000, opts.maxFunctions ?? s.ghidraMaxFunctions ?? 300));
+  const timeoutSec = Math.max(60, Math.min(7200, opts.timeoutSec ?? s.ghidraTimeoutSec ?? 900));
+
+  const args = [
+    work, 'KronAiTmp',
+    '-import', binary,
+    '-scriptPath', scriptDir,
+    '-postScript', SCRIPT_NAME, outFile, String(maxFun), '1500000',
+    '-deleteProject',
+    '-analysisTimeoutPerFile', String(Math.max(60, Math.round(timeoutSec * 0.8))),
+    '-log', path.join(work, 'ghidra.log'),
+    '-scriptlog', path.join(work, 'script.log'),
+  ];
+
+  const started = Date.now();
+  step(`Lancement de Ghidra ${g.version || ''} sur ${path.basename(binary)}…`);
+
+  const text = await new Promise<string>((resolve, reject) => {
+    const child = spawn(g.headless!, args, {
+      cwd: work,
+      windowsHide: true,
+      detached: process.platform !== 'win32',
+      // Ghidra lit GHIDRA_INSTALL_DIR pour ses chemins internes.
+      env: { ...process.env, GHIDRA_INSTALL_DIR: g.dir! },
+    });
+    const tail: string[] = [];
+    let total = maxFun;
+    let killed = '';
+    const kill = (why: string) => {
+      killed = why;
+      try {
+        if (process.platform === 'win32') execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
+        else if (child.pid) process.kill(-child.pid, 'SIGKILL');
+      } catch { try { child.kill('SIGKILL'); } catch { /* déjà mort */ } }
+    };
+    const timer = setTimeout(() => kill(`délai de ${timeoutSec} s dépassé`), timeoutSec * 1000);
+    jobs.set(opts.id, { kill: () => kill('analyse interrompue') });
+
+    const onLine = (line: string) => {
+      if (!line.trim()) return;
+      tail.push(line);
+      if (tail.length > 200) tail.shift();
+      const prog = /KRONAI_PROGRESS (\d+)\/(\d+)/.exec(line);
+      const tot = /KRONAI_TOTAL (\d+)/.exec(line);
+      if (tot) total = Number(tot[1]) || total;
+      if (prog) step(`Décompilation ${prog[1]}/${prog[2]} fonctions`, Number(prog[1]) / Math.max(1, Number(prog[2])));
+      else if (/ANALYZING|Analyzing/.test(line)) step('Analyse du binaire par Ghidra (étape la plus longue)…');
+      else if (/REPORT: Import succeeded|Packed database/i.test(line)) step('Binaire importé, analyse en cours…');
+      else if (/Running script: KronAiExport/i.test(line)) step(`Décompilation (jusqu’à ${total} fonctions)…`);
+    };
+    let buf = '';
+    const feed = (d: Buffer) => {
+      buf += d.toString();
+      const parts = buf.split(/\r?\n/);
+      buf = parts.pop() || '';
+      parts.forEach(onLine);
+    };
+    child.stdout.on('data', feed);
+    child.stderr.on('data', feed);
+
+    child.on('error', (e) => { clearTimeout(timer); jobs.delete(opts.id); reject(new Error(`Impossible de lancer analyzeHeadless : ${e.message}`)); });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      jobs.delete(opts.id);
+      if (buf.trim()) onLine(buf);
+      const log = tail.join('\n');
+      if (killed) return reject(new Error(`Ghidra arrêté : ${killed}.`));
+      if (!fs.existsSync(outFile)) {
+        const hint = /Unable to locate|JAVA_HOME|JDK|java version/i.test(log)
+          ? '\n\nGhidra a besoin d’un JDK (Java 21 ou plus pour Ghidra 11). Installez-le, puis relancez.'
+          : '';
+        return reject(new Error(`Ghidra n’a rien exporté (code ${code}).${hint}\n\nDernières lignes :\n${log.slice(-1500)}`));
+      }
+      resolve(fs.readFileSync(outFile, 'utf8'));
+    });
+  }).finally(() => {
+    try { fs.rmSync(work, { recursive: true, force: true }); } catch { /* nettoyage au prochain démarrage */ }
+  });
+
+  const analysis = parseOutput(binary, text, Date.now() - started);
+  if (!analysis.functions.length && !analysis.decompiled.length) {
+    throw new Error('Ghidra n’a trouvé aucune fonction dans ce fichier. S’agit-il bien d’un exécutable ou d’une bibliothèque ?');
+  }
+  cache.set(cacheKey(binary), analysis);
+  emit({ type: 'done', jobId: opts.id, analysis });
+  return analysis;
+}
+
+/** Pseudo-code C des plus grosses fonctions, limité en caractères (contexte du modèle). */
+export function codeOf(a: GhidraAnalysis, opts: { name?: string; maxChars?: number } = {}): string {
+  const max = opts.maxChars ?? 60_000;
+  const list = opts.name
+    ? a.decompiled.filter((d) => d.name === opts.name || d.addr === opts.name)
+    : a.decompiled;
+  if (opts.name && !list.length) {
+    const near = a.functions.filter((f) => f.name.toLowerCase().includes(String(opts.name).toLowerCase())).slice(0, 10).map((f) => f.name);
+    throw new Error(`Fonction « ${opts.name} » non décompilée.${near.length ? ' Proches : ' + near.join(', ') : ''}`);
+  }
+  const head = `// ${path.basename(a.binary)} — ${a.program.format || '?'} / ${a.program.language || '?'}\n`
+    + `// ${a.functions.length} fonctions détectées, ${a.decompiled.length} décompilées par Ghidra${a.program.md5 ? `, MD5 ${a.program.md5}` : ''}\n\n`;
+  let out = '';
+  let skipped = 0;
+  for (const d of list) {
+    const block = `//== ${d.name} @ ${d.addr}\n${d.code.trim()}\n\n`;
+    if (out && out.length + block.length > max) { skipped++; continue; }
+    out += block;
+  }
+  if (skipped) out += `// … ${skipped} fonction(s) non incluses (limite de taille). Demandez-les une par une.\n`;
+  return head + out;
+}

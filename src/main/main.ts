@@ -5,8 +5,11 @@ import * as ollama from './ollama';
 import * as mcp from './mcp';
 import * as agent from './agent';
 import * as re from './re';
+import * as ghidra from './ghidra';
+import * as setup from './setup';
 import * as sys from './system';
 import * as fsx from './fsx';
+import { isInsideAllowed } from './security';
 import { readJournal, undo } from './journal';
 import { loadSettings, saveSettings, listConversations, getConversation, deleteConversation, saveConversation } from './store';
 import type { ConfirmRequest, Settings } from '../shared/types';
@@ -49,7 +52,12 @@ function createWindow() {
       webSecurity: true,
     },
   });
-  Menu.setApplicationMenu(null);
+  // Sous macOS, supprimer tout le menu désactiverait aussi ⌘C / ⌘V / ⌘Q : on garde le minimum.
+  if (process.platform === 'darwin') {
+    Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]));
+  } else {
+    Menu.setApplicationMenu(null);
+  }
   win.on('closed', () => { win = null; });
   // Les liens externes s'ouvrent dans le navigateur, jamais dans l'app.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -81,6 +89,10 @@ function registerIpc() {
       mcp.startAll();
     }
     if (patch.disabledTools) send('mcp:changed', null);
+    if (patch.ghidraPath !== undefined && patch.ghidraPath !== before.ghidraPath) {
+      ghidra.invalidate();
+      ghidra.detect(true).finally(() => send('mcp:changed', null));
+    }
     return s;
   });
 
@@ -151,7 +163,36 @@ function registerIpc() {
   h('re:analyze', (job) => { re.analyze(job, (e) => send('re:event', e)); return true; });
   h('re:cancel', (id: string) => re.cancel(id));
 
-  h('app:info', () => ({ version: app.getVersion(), userData: app.getPath('userData'), platform: process.platform }));
+  // Ghidra (décompilation réelle via analyzeHeadless)
+  h('ghidra:status', (force?: boolean) => ghidra.detect(!!force));
+  h('ghidra:cached', (binary: string) => ghidra.cached(binary));
+  h('ghidra:cancel', (id: string) => ghidra.cancel(id));
+  h('ghidra:analyze', (opts: ghidra.AnalyzeOptions) => {
+    ghidra.analyze(opts, (e) => send('ghidra:event', e))
+      .catch((e: any) => send('ghidra:event', { type: 'error', jobId: opts.id, error: String(e?.message || e) }));
+    return true;
+  });
+  h('dialog:binary', async () => {
+    const r = await dialog.showOpenDialog(win!, {
+      title: 'Choisir un binaire à analyser avec Ghidra',
+      properties: ['openFile'],
+      filters: process.platform === 'win32'
+        ? [{ name: 'Exécutables et bibliothèques', extensions: ['exe', 'dll', 'sys', 'ocx', 'efi', 'bin', 'elf', 'so', 'o'] }, { name: 'Tous les fichiers', extensions: ['*'] }]
+        : [{ name: 'Exécutables et bibliothèques', extensions: ['dylib', 'so', 'o', 'bin', 'elf', 'exe', 'dll', 'a'] }, { name: 'Tous les fichiers', extensions: ['*'] }],
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const p = r.filePaths[0];
+    const s = loadSettings();
+    return { path: p, name: path.basename(p), size: fs.statSync(p).size, allowed: isInsideAllowed(p, s.allowedFolders), folder: path.dirname(p) };
+  });
+
+  // Installation / démarrage d'Ollama
+  h('setup:status', () => setup.status());
+  h('setup:install', () => setup.install((e) => send('setup:event', e)));
+  h('setup:start', () => setup.start((e) => send('setup:event', e)));
+  h('setup:download-page', () => setup.openDownloadPage());
+
+  h('app:info', () => setup.appInfo());
 }
 
 const lock = app.requestSingleInstanceLock();
@@ -163,7 +204,10 @@ else {
     mcp.setMcpChangeListener(() => send('mcp:changed', mcp.statuses()));
     createWindow();
     mcp.startAll();
+    // Détection de Ghidra en arrière-plan : décide si ses outils sont proposés à l'IA.
+    ghidra.detect().then((g) => { if (g.found) send('mcp:changed', null); }).catch(() => {});
   });
+  app.on('activate', () => { if (!win) createWindow(); });
   app.on('window-all-closed', () => app.quit());
   // Arrêt propre des serveurs MCP avant de quitter.
   let cleaned = false;

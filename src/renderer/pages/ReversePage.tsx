@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { kron, uid } from '../api';
+import { fmtBytes, kron, uid } from '../api';
 import { useStore } from '../App';
 import { Markdown } from '../components/Markdown';
-import type { ReEvent, ReJob } from '../../shared/types';
+import type { GhidraAnalysis, GhidraEvent, GhidraStatus, ReEvent, ReJob } from '../../shared/types';
 import { pickModel } from '../modelPick';
 
 const TASKS: { id: ReJob['task']; label: string; desc: string }[] = [
@@ -14,12 +14,39 @@ const TASKS: { id: ReJob['task']; label: string; desc: string }[] = [
   { id: 'custom', label: 'Question libre', desc: 'Votre propre consigne' },
 ];
 
+type Bin = { path: string; name: string; size: number; allowed: boolean; folder: string };
+
+/** Pseudo-code C d'une analyse Ghidra, prêt à être donné au modèle. */
+function buildCode(a: GhidraAnalysis, pick: string, maxChars: number): string {
+  const head = `// ${a.program.name || a.binary}\n`
+    + `// Format : ${a.program.format || '?'} — architecture : ${a.program.language || '?'}`
+    + `${a.program.compiler ? ` — compilateur : ${a.program.compiler}` : ''}\n`
+    + `// ${a.functions.length} fonctions détectées, ${a.decompiled.length} décompilées par Ghidra${a.program.md5 ? `\n// MD5 : ${a.program.md5}` : ''}\n\n`;
+  const list = pick === '*' ? a.decompiled : a.decompiled.filter((d) => d.name === pick);
+  let out = '';
+  let skipped = 0;
+  for (const d of list) {
+    const block = `//== ${d.name} @ ${d.addr}\n${d.code.trim()}\n\n`;
+    if (out.length + block.length > maxChars) { skipped++; continue; }
+    out += block;
+  }
+  if (skipped) out += `// … ${skipped} fonction(s) non incluses pour tenir dans la fenêtre de contexte.\n// Analysez-les une par une en les choisissant dans la liste.\n`;
+  return head + out;
+}
+
+function buildStrings(a: GhidraAnalysis, max = 1200): string {
+  return `// Chaînes de caractères trouvées par Ghidra dans ${a.program.name || a.binary}\n`
+    + `// ${a.strings.length} au total${a.strings.length > max ? `, ${max} affichées` : ''}\n\n`
+    + a.strings.slice(0, max).map((s) => `${s.addr}  ${s.text}`).join('\n');
+}
+
 export function ReversePage() {
-  const { models, toast, model, setModel, settings } = useStore();
+  const { models, toast, model, setModel, settings, saveSettings, go } = useStore();
   // Modèle partagé avec la barre du haut : un seul modèle chargé en RAM à la fois.
   useEffect(() => {
     if (settings?.autoModel && models.length) setModel(pickModel('reverse', settings, models, model));
   }, [settings?.autoModel, settings?.modeModels?.reverse, models.length]);
+
   const [task, setTask] = useState<ReJob['task']>('explain');
   const [language, setLanguage] = useState<ReJob['language']>('auto');
   const [code, setCode] = useState('');
@@ -30,6 +57,18 @@ export function ReversePage() {
   const [progress, setProgress] = useState<{ step: string; index: number; total: number } | null>(null);
   const jobRef = useRef<string | null>(null);
 
+  // --- Ghidra
+  const [gh, setGh] = useState<GhidraStatus | null>(null);
+  const [bin, setBin] = useState<Bin | null>(null);
+  const [analysis, setAnalysis] = useState<GhidraAnalysis | null>(null);
+  const [gjob, setGjob] = useState<string | null>(null);
+  const [gstep, setGstep] = useState<{ step: string; pct?: number } | null>(null);
+  const [pick, setPick] = useState('*');
+  const gjobRef = useRef<string | null>(null);
+
+  const detect = async (force = false) => setGh(await kron.ghidra.status(force));
+  useEffect(() => { detect(); }, []);
+
   useEffect(() => kron.re.onEvent((e: ReEvent) => {
     if (e.jobId !== jobRef.current) return;
     if (e.type === 'token') setOut((o) => o + e.content);
@@ -39,6 +78,47 @@ export function ReversePage() {
       jobRef.current = null; setJob(null); setProgress(null);
     }
   }), []);
+
+  useEffect(() => kron.ghidra.onEvent((e: GhidraEvent) => {
+    if (e.jobId !== gjobRef.current) return;
+    if (e.type === 'progress') setGstep(e);
+    if (e.type === 'done') {
+      setAnalysis(e.analysis);
+      setPick('*');
+      gjobRef.current = null; setGjob(null); setGstep(null);
+      const n = e.analysis.decompiled.length;
+      toast(`Ghidra : ${e.analysis.functions.length} fonctions, ${n} décompilées en ${Math.round(e.analysis.ms / 1000)} s.`);
+      setCode(buildCode(e.analysis, '*', 60_000));
+      setFileName(e.analysis.program.name || undefined);
+      setLanguage('c');
+    }
+    if (e.type === 'error') { toast(e.error, true); gjobRef.current = null; setGjob(null); setGstep(null); }
+  }), []);
+
+  async function chooseBinary() {
+    const b: Bin | null = await kron.dialog.binary();
+    if (!b) return;
+    setBin(b);
+    setAnalysis(null);
+    const hit = await kron.ghidra.cached(b.path);
+    if (hit) { setAnalysis(hit); toast('Analyse déjà en cache : aucune relance nécessaire.'); }
+  }
+
+  async function allowFolder() {
+    if (!bin || !settings) return;
+    await saveSettings({ allowedFolders: [...settings.allowedFolders, bin.folder] });
+    setBin({ ...bin, allowed: true });
+    toast(`Dossier autorisé : ${bin.folder}`);
+  }
+
+  async function runGhidra(force = false) {
+    if (!bin) return;
+    const id = uid();
+    gjobRef.current = id;
+    setGjob(id);
+    setGstep({ step: 'Démarrage de Ghidra…' });
+    await kron.ghidra.analyze({ id, binary: bin.path, force });
+  }
 
   async function importFile() {
     const files: any[] = await kron.dialog.attach();
@@ -51,7 +131,7 @@ export function ReversePage() {
   }
 
   async function start() {
-    if (!code.trim()) return toast('Collez ou importez du code à analyser.', true);
+    if (!code.trim()) return toast('Collez du code, importez un fichier ou décompilez un binaire.', true);
     const id = uid();
     jobRef.current = id;
     setJob(id);
@@ -61,23 +141,115 @@ export function ReversePage() {
 
   async function save() {
     const name = `analyse-${(fileName || 'code').replace(/\.[^.]+$/, '')}-${task}.md`;
-    const header = `# Analyse reverse engineering — ${fileName || 'code collé'}\n\n- Modèle : ${model}\n- Tâche : ${TASKS.find((t) => t.id === task)?.label}\n- Date : ${new Date().toLocaleString('fr-FR')}\n\n> Analyse générée par un modèle local à partir de code décompilé. Les noms, types et intentions sont des hypothèses : le code source original ne peut pas être reconstitué à l’identique.\n\n---\n\n`;
+    const header = `# Analyse reverse engineering — ${fileName || 'code collé'}\n\n- Modèle : ${model}\n- Tâche : ${TASKS.find((t) => t.id === task)?.label}\n- Date : ${new Date().toLocaleString('fr-FR')}\n`
+      + (analysis ? `- Binaire : ${analysis.binary}\n- Format : ${analysis.program.format || '?'} / ${analysis.program.language || '?'}${analysis.program.md5 ? `\n- MD5 : ${analysis.program.md5}` : ''}\n- Décompilation : Ghidra ${gh?.version || ''} (${analysis.decompiled.length}/${analysis.functions.length} fonctions)\n` : '')
+      + `\n> Analyse générée par un modèle local à partir de code décompilé. Les noms, types et intentions sont des hypothèses : le code source original ne peut pas être reconstitué à l’identique.\n\n---\n\n`;
     const p = await kron.dialog.save(name, header + out);
     if (p) toast(`Rapport enregistré : ${p}`);
   }
 
   const lines = code ? code.split('\n').length : 0;
+  const busy = !!gjob;
+
   return (
     <div className="page" style={{ maxWidth: 1400 }}>
       <h2>Reverse Engineering</h2>
-      <p className="lead">Analyse de pseudo-code Ghidra/IDA, de C/C++ ou d’assembleur par un modèle local. Rien ne quitte votre machine.</p>
+      <p className="lead">Décompilation d’un binaire avec Ghidra, puis analyse du pseudo-code par un modèle local. Rien ne quitte votre machine.</p>
+
+      {/* ---------- Ghidra ---------- */}
+      <div className="card" style={{ marginBottom: 14 }}>
+        <div className="row wrap" style={{ marginBottom: 10 }}>
+          <h3 style={{ margin: 0 }}>🧩 Décompiler un binaire avec Ghidra</h3>
+          {gh && (gh.found
+            ? <span className="tag ok" title={gh.dir}>Ghidra {gh.version || ''} détecté</span>
+            : <span className="tag err">Ghidra introuvable</span>)}
+          {gh?.found && gh.java === null && <span className="tag warn" title="analyzeHeadless a besoin d’un JDK">Java non détecté</span>}
+          <div className="spacer" />
+          <button className="btn ghost sm" onClick={() => detect(true)}>⟳ Redétecter</button>
+        </div>
+
+        {gh && !gh.found && (
+          <div className="notice warn" style={{ marginBottom: 10 }}>
+            KronAi n’a pas trouvé Ghidra. Installez-le (archive officielle de la NSA, à décompresser où vous voulez) puis indiquez son dossier
+            dans <b>Paramètres → Ghidra</b> — celui qui contient <code className="mono">support/analyzeHeadless</code>.
+            Ghidra a besoin d’un <b>JDK 21 ou plus récent</b>.
+            {gh.java === null && <> Java n’est pas détecté sur cet ordinateur.</>}
+            <div className="row" style={{ marginTop: 8 }}>
+              <button className="btn sm" onClick={() => go('settings')}>⚙️ Ouvrir les paramètres</button>
+            </div>
+          </div>
+        )}
+
+        <div className="row wrap">
+          <button className="btn" disabled={busy} onClick={chooseBinary}>📦 Choisir un binaire…</button>
+          {bin && <span className="pill mono" title={bin.path}>{bin.name} · {fmtBytes(bin.size)}</span>}
+          {bin && !bin.allowed && <button className="btn sm" onClick={allowFolder}>🔓 Autoriser son dossier</button>}
+          <div className="spacer" />
+          {busy
+            ? <button className="btn danger" onClick={() => kron.ghidra.cancel(gjob!)}>■ Arrêter Ghidra</button>
+            : <button className="btn primary" disabled={!bin || !bin.allowed || !gh?.found} onClick={() => runGhidra(!!analysis)}>
+              {analysis ? '↻ Relancer la décompilation' : '🧩 Décompiler'}
+            </button>}
+        </div>
+
+        {bin && !bin.allowed && (
+          <p className="small muted">Ce fichier est hors des dossiers autorisés. KronAi ne lit rien en dehors : autorisez son dossier pour continuer.</p>
+        )}
+
+        {gstep && (
+          <>
+            <div className="row" style={{ marginTop: 10 }}><span className="tag info">{gstep.step}</span></div>
+            <div className="progress" style={{ marginTop: 8 }}><div style={{ width: `${Math.round((gstep.pct ?? 0.15) * 100)}%` }} /></div>
+            <p className="small muted">L’analyse d’un binaire prend de 1 à 10 minutes selon sa taille. Vous pouvez continuer à utiliser KronAi pendant ce temps.</p>
+          </>
+        )}
+
+        {analysis && !busy && (
+          <div style={{ marginTop: 12 }}>
+            <div className="row wrap small">
+              <span className="pill">{analysis.program.format || 'format ?'}</span>
+              <span className="pill">{analysis.program.language || 'architecture ?'}</span>
+              <span className="pill">{analysis.functions.length} fonctions</span>
+              <span className="pill">{analysis.decompiled.length} décompilées</span>
+              <span className="pill">{analysis.strings.length} chaînes</span>
+              {analysis.program.md5 && <span className="pill mono" title="Empreinte du fichier">MD5 {analysis.program.md5.slice(0, 12)}…</span>}
+            </div>
+            {!!analysis.notes.length && <p className="small muted">{analysis.notes.join(' · ')}</p>}
+            <div className="row wrap" style={{ marginTop: 10 }}>
+              <select className="select" style={{ maxWidth: 420 }} value={pick} onChange={(e) => setPick(e.target.value)}>
+                <option value="*">Toutes les fonctions décompilées ({analysis.decompiled.length})</option>
+                {analysis.decompiled.map((d) => (
+                  <option key={d.addr} value={d.name}>{d.name} — {d.code.split('\n').length} lignes</option>
+                ))}
+              </select>
+              <button className="btn sm primary" onClick={() => {
+                setCode(buildCode(analysis, pick, pick === '*' ? 60_000 : 200_000));
+                setFileName(analysis.program.name || bin?.name);
+                setLanguage('c');
+              }}>⬇️ Mettre dans la zone d’analyse</button>
+              <button className="btn sm" disabled={!analysis.strings.length} onClick={() => { setCode(buildStrings(analysis)); setFileName((analysis.program.name || 'binaire') + '-chaines'); }}>🔤 Voir les chaînes</button>
+              <button className="btn sm" onClick={async () => {
+                const p = await kron.dialog.save(`${(analysis.program.name || 'binaire').replace(/\.[^.]+$/, '')}-ghidra.txt`, buildCode(analysis, '*', 4_000_000));
+                if (p) toast(`Pseudo-code enregistré : ${p}`);
+              }}>💾 Exporter le pseudo-code</button>
+            </div>
+            <p className="small muted" style={{ marginBottom: 0 }}>
+              L’IA peut aussi interroger ce binaire elle-même depuis le Chat : les outils <code className="mono">ghidra_analyze</code>,{' '}
+              <code className="mono">ghidra_functions</code>, <code className="mono">ghidra_decompile</code> et <code className="mono">ghidra_strings</code> sont
+              exposés dès que Ghidra est détecté (lecture seule).
+            </p>
+          </div>
+        )}
+      </div>
+
       <div className="notice warn" style={{ marginBottom: 14 }}>
         La décompilation perd les noms, les types et les commentaires d’origine. KronAi propose des <b>hypothèses</b> et une reconstruction <b>plausible</b>, jamais le code source original exact.
       </div>
+
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <div className="card">
           <div className="row wrap" style={{ marginBottom: 10 }}>
-            <button className="btn" onClick={importFile}>📥 Importer un fichier</button>
+            <button className="btn" onClick={importFile}>📥 Importer un fichier texte</button>
             {fileName && <span className="pill mono">{fileName}</span>}
             <span className="small muted">{lines ? `${lines} lignes · ${(code.length / 1000).toFixed(1)}k car.` : ''}</span>
             <div className="spacer" />
@@ -85,7 +257,7 @@ export function ReversePage() {
               <option value="auto">Auto</option><option value="c">C</option><option value="cpp">C++</option><option value="asm">Assembleur</option>
             </select>
           </div>
-          <textarea className="textarea" rows={18} placeholder={'Collez ici le pseudo-code exporté depuis Ghidra (Fenêtre Decompile → Export, ou File → Export Program → C/C++)…\n\nundefined4 FUN_00401000(int param_1)\n{\n  ...'} value={code} onChange={(e) => { setCode(e.target.value); if (!e.target.value) setFileName(undefined); }} />
+          <textarea className="textarea" rows={18} placeholder={'Décompilez un binaire ci-dessus, ou collez ici du pseudo-code Ghidra / IDA…\n\nundefined4 FUN_00401000(int param_1)\n{\n  ...'} value={code} onChange={(e) => { setCode(e.target.value); if (!e.target.value) setFileName(undefined); }} />
           <div className="grid g2" style={{ marginTop: 12 }}>
             {TASKS.map((t) => (
               <label key={t.id} className="row" style={{ alignItems: 'flex-start', cursor: 'pointer', padding: 8, borderRadius: 8, border: `1px solid ${task === t.id ? 'var(--accent)' : 'var(--line)'}`, background: task === t.id ? 'rgba(245,165,36,.06)' : 'transparent' }}>
@@ -114,12 +286,6 @@ export function ReversePage() {
           {progress && <div className="progress" style={{ marginBottom: 10 }}><div style={{ width: `${(progress.index / progress.total) * 100}%` }} /></div>}
           {out ? <Markdown text={out} streaming={!!job} /> : <div className="empty">Le résultat s’affichera ici en temps réel.<br /><span className="small">Les fichiers volumineux sont découpés par fonctions puis synthétisés.</span></div>}
         </div>
-      </div>
-      <div className="card" style={{ marginTop: 14 }}>
-        <h3>🔗 Intégration Ghidra</h3>
-        <p className="small muted" style={{ margin: 0 }}>
-          Aujourd’hui : exportez le pseudo-code depuis Ghidra et importez-le ici. Pour une intégration directe, KronAi est déjà un client MCP générique. Ajoutez un serveur MCP Ghidra (par exemple GhidraMCP, ou votre propre serveur) dans <b>Paramètres → Serveurs MCP supplémentaires</b> : ses outils seront exposés à l’IA, avec confirmation pour toute action qui n’est pas annoncée comme lecture seule.
-        </p>
       </div>
     </div>
   );

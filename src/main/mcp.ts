@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { loadSettings } from './store';
 import { NEVER_ALLOWED, expandPath } from './security';
+import * as ghidra from './ghidra';
 import type { McpServerConfig, McpServerStatus, McpToolInfo } from '../shared/types';
 
 interface Conn {
@@ -147,19 +148,28 @@ export function serverLog(id: string) {
 }
 
 // ---------- Outils natifs KronAi ----------
+const TRASH = process.platform === 'darwin' ? 'macOS Trash' : process.platform === 'win32' ? 'Windows Recycle Bin' : 'trash';
+const native = (name: string, description: string, properties: any, required: string[], readOnly: boolean, destructive = false): McpToolInfo => ({
+  server: 'kronai', name, originalName: name, description,
+  inputSchema: { type: 'object', properties, required },
+  readOnly, destructive, openWorld: false, exposed: true, native: true,
+});
+
 export const NATIVE_TOOLS: McpToolInfo[] = [
-  {
-    server: 'kronai',
-    name: 'delete_path',
-    originalName: 'delete_path',
-    description: 'Delete a file or folder by sending it to the Windows Recycle Bin (recoverable). Always requires user confirmation. Use this instead of shell delete commands.',
-    inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'Absolute path of the file or folder to delete' } }, required: ['path'] },
-    readOnly: false,
-    destructive: true,
-    openWorld: false,
-    exposed: true,
-    native: true,
-  },
+  native('delete_path', `Delete a file or folder by sending it to the ${TRASH} (recoverable). Always requires user confirmation. Use this instead of shell delete commands.`,
+    { path: { type: 'string', description: 'Absolute path of the file or folder to delete' } }, ['path'], false, true),
+];
+
+/** Outils Ghidra : exposés seulement si une installation de Ghidra a été détectée. */
+export const GHIDRA_TOOLS: McpToolInfo[] = [
+  native('ghidra_analyze', 'Analyse a binary (exe, dll, so, dylib, firmware) with Ghidra and return an overview: file format, architecture, number of functions, strings and the biggest functions. SLOW the first time (1 to 10 minutes); the result is then cached for the same file.',
+    { path: { type: 'string', description: 'Absolute path of the binary' } }, ['path'], true),
+  native('ghidra_functions', 'List the functions Ghidra found in a binary (address, size, name). Run ghidra_analyze first, or it is run automatically.',
+    { path: { type: 'string' }, filter: { type: 'string', description: 'Only names containing this text' }, limit: { type: 'number', description: 'Max rows (default 80)' } }, ['path'], true),
+  native('ghidra_decompile', 'Return the C pseudo-code produced by the Ghidra decompiler for ONE function of a binary. Always pass a function name from ghidra_functions.',
+    { path: { type: 'string' }, function: { type: 'string', description: 'Function name or address, e.g. FUN_00401000' } }, ['path', 'function'], true),
+  native('ghidra_strings', 'List the text strings Ghidra found in a binary.',
+    { path: { type: 'string' }, filter: { type: 'string' }, limit: { type: 'number', description: 'Max rows (default 60)' } }, ['path'], true),
 ];
 
 export function allTools(): McpToolInfo[] {
@@ -167,6 +177,7 @@ export function allTools(): McpToolInfo[] {
   const list: McpToolInfo[] = [];
   for (const c of conns.values()) if (c.status.state === 'connected') list.push(...c.tools.map((t) => ({ ...t, exposed: !s.disabledTools.includes(t.name) })));
   if (conns.get(DC_ID)?.status.state === 'connected') list.push(...NATIVE_TOOLS.map((t) => ({ ...t, exposed: !s.disabledTools.includes(t.name) })));
+  if (ghidra.statusSync()?.found) list.push(...GHIDRA_TOOLS.map((t) => ({ ...t, exposed: !s.disabledTools.includes(t.name) })));
   return list;
 }
 
@@ -190,7 +201,7 @@ const COMPACT: Record<string, { d: string; keep: string[] }> = {
   start_search: { d: 'Search files by name (searchType "files") or by content (searchType "content") under a folder. Returns a sessionId.', keep: ['path', 'pattern', 'searchType', 'filePattern', 'ignoreCase', 'maxResults'] },
   get_more_search_results: { d: 'Get results of a search started with start_search.', keep: ['sessionId', 'offset', 'length'] },
   stop_search: { d: 'Stop a running search.', keep: ['sessionId'] },
-  start_process: { d: 'Run a PowerShell command on Windows and return its output. timeout_ms: how long to wait (e.g. 30000). Long tasks keep running: use read_process_output with the pid.', keep: ['command', 'timeout_ms'] },
+  start_process: { d: `Run a ${process.platform === 'win32' ? 'PowerShell' : process.platform === 'darwin' ? 'zsh (macOS)' : 'bash'} command and return its output. timeout_ms: how long to wait (e.g. 30000). Long tasks keep running: use read_process_output with the pid.`, keep: ['command', 'timeout_ms'] },
   read_process_output: { d: 'Read new output of a running process (pid from start_process).', keep: ['pid', 'timeout_ms'] },
   interact_with_process: { d: 'Send input to a running interactive process (pid).', keep: ['pid', 'input', 'timeout_ms'] },
   force_terminate: { d: 'Stop a process started with start_process.', keep: ['pid'] },
@@ -236,8 +247,52 @@ function shortDesc(d: string) {
   return first.length > 200 ? first.slice(0, 200) + '…' : first;
 }
 
+/** Outils Ghidra natifs. Une seule analyse par binaire, mise en cache, puis lectures instantanées. */
+const CAP = 6000; // un résultat d'outil ne doit pas saturer le contexte du modèle
+const clip = (t: string) => (t.length > CAP ? t.slice(0, CAP) + `\n… (résultat tronqué à ${CAP} caractères)` : t);
+
+async function callGhidra(name: string, args: any): Promise<string> {
+  const g = ghidra.statusSync();
+  if (!g?.found) throw new Error('Ghidra n’est pas installé ou introuvable. L’utilisateur doit indiquer son dossier dans Paramètres → Ghidra.');
+  const binary = String(args?.path ?? '');
+  if (!binary) throw new Error('Paramètre « path » manquant (chemin du binaire).');
+  const a = await ghidra.analyze({ id: 'agent-' + Date.now().toString(36), binary });
+  const limit = Math.max(1, Math.min(400, Number(args?.limit) || (name === 'ghidra_strings' ? 60 : 80)));
+  const filter = String(args?.filter ?? '').toLowerCase();
+
+  if (name === 'ghidra_analyze') {
+    const top = a.functions.filter((f) => f.kind === '-').sort((x, y) => y.size - x.size).slice(0, 25);
+    return clip([
+      `Fichier : ${a.binary}`,
+      `Format : ${a.program.format || '?'} — architecture : ${a.program.language || '?'} — compilateur : ${a.program.compiler || '?'}`,
+      a.program.md5 ? `MD5 : ${a.program.md5}` : '',
+      `${a.functions.length} fonctions, ${a.strings.length} chaînes, ${a.decompiled.length} fonctions décompilées (analyse en ${Math.round(a.ms / 1000)} s).`,
+      '',
+      'Plus grosses fonctions (nom, adresse, taille) :',
+      ...top.map((f) => `${f.name}\t${f.addr}\t${f.size}`),
+      '',
+      'Utilise ghidra_decompile avec un de ces noms pour obtenir le pseudo-code C.',
+    ].filter(Boolean).join('\n'));
+  }
+  if (name === 'ghidra_functions') {
+    const rows = a.functions.filter((f) => !filter || f.name.toLowerCase().includes(filter)).sort((x, y) => y.size - x.size).slice(0, limit);
+    if (!rows.length) return `Aucune fonction ne correspond à « ${args?.filter} » (${a.functions.length} fonctions au total).`;
+    return clip(`${rows.length} fonction(s) sur ${a.functions.length} :\n` + rows.map((f) => `${f.name}\t${f.addr}\t${f.size} octets${f.kind !== '-' ? '\t' + f.kind : ''}`).join('\n'));
+  }
+  if (name === 'ghidra_decompile') {
+    return clip(ghidra.codeOf(a, { name: String(args?.function ?? ''), maxChars: CAP }));
+  }
+  if (name === 'ghidra_strings') {
+    const rows = a.strings.filter((x) => !filter || x.text.toLowerCase().includes(filter)).slice(0, limit);
+    if (!rows.length) return `Aucune chaîne ne correspond (${a.strings.length} chaînes au total).`;
+    return clip(`${rows.length} chaîne(s) sur ${a.strings.length} :\n` + rows.map((x) => `${x.addr}\t${x.text}`).join('\n'));
+  }
+  throw new Error(`Outil Ghidra inconnu : ${name}`);
+}
+
 /** Exécute réellement l'outil (après validation par security.evaluate). */
 export async function callTool(name: string, args: any): Promise<string> {
+  if (name.startsWith('ghidra_')) return callGhidra(name, args);
   if (name === 'delete_path') {
     const p = expandPath(args.path);
     if (!fs.existsSync(p)) throw new Error(`Introuvable : ${p}`);

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { kron } from '../api';
 import { useStore } from '../App';
-import type { McpServerConfig, ModelRole } from '../../shared/types';
+import type { GhidraStatus, McpServerConfig, ModelRole } from '../../shared/types';
 import { ROLE_LABEL } from '../modelPick';
 
 function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
@@ -13,9 +13,26 @@ export function SettingsPage() {
   const [cmds, setCmds] = useState('');
   const [info, setInfo] = useState<any>(null);
   const [newSrv, setNewSrv] = useState({ id: '', name: '', command: '', args: '' });
+  const [gh, setGh] = useState<GhidraStatus | null>(null);
+  const [ghPath, setGhPath] = useState('');
+  const [ghBusy, setGhBusy] = useState(false);
 
   useEffect(() => { if (settings) setCmds(settings.autoApproveCommands.join('\n')); }, [settings?.autoApproveCommands.join()]);
   useEffect(() => { kron.app.info().then(setInfo); }, []);
+  useEffect(() => { setGhPath(settings?.ghidraPath || ''); }, [settings?.ghidraPath]);
+  useEffect(() => { kron.ghidra.status().then(setGh); }, []);
+
+  async function detectGhidra(path?: string) {
+    setGhBusy(true);
+    try {
+      if (path !== undefined) await saveSettings({ ghidraPath: path });
+      const st: GhidraStatus = await kron.ghidra.status(true);
+      setGh(st);
+      toast(st.found ? `Ghidra ${st.version || ''} trouvé : ${st.dir}` : 'Ghidra introuvable : indiquez le dossier qui contient support/analyzeHeadless.', !st.found);
+    } finally {
+      setGhBusy(false);
+    }
+  }
   if (!settings) return null;
 
   async function addFolder() {
@@ -36,7 +53,7 @@ export function SettingsPage() {
   return (
     <div className="page" style={{ maxWidth: 900 }}>
       <h2>Paramètres</h2>
-      <p className="lead">Enregistrés localement dans {info?.userData}\settings.json</p>
+      <p className="lead">Enregistrés localement dans <span className="mono">{info?.userData}{info?.platform === 'win32' ? '\\' : '/'}settings.json</span></p>
 
       <div className="card" style={{ marginBottom: 14 }}>
         <h3>🛡️ Accès aux fichiers</h3>
@@ -113,6 +130,52 @@ export function SettingsPage() {
             <span className="small">Décharger l’ancien modèle quand j’en change (un seul gros modèle en RAM)</span>
           </div>
         </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3>🧩 Ghidra (reverse engineering)</h3>
+        <div className="small muted" style={{ marginBottom: 10 }}>
+          KronAi décompile les binaires avec <span className="mono">support/analyzeHeadless</span>, l’outil en ligne de commande fourni avec Ghidra.
+          Laissez le champ vide pour une détection automatique. Ghidra a besoin d’un <b>JDK 21 ou plus récent</b>.
+        </div>
+        <div className="row" style={{ marginBottom: 8 }}>
+          {gh?.found
+            ? <span className="tag ok">Ghidra {gh.version || ''} détecté</span>
+            : <span className="tag err">Introuvable</span>}
+          {gh?.java ? <span className="tag">Java {gh.java}</span> : <span className="tag warn">Java non détecté</span>}
+          {gh?.dir && <span className="small muted mono" style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{gh.dir}</span>}
+        </div>
+        <div className="row wrap">
+          <input className="input mono" style={{ flex: 1, minWidth: 260 }} placeholder={gh?.found ? gh.dir : 'Dossier d’installation de Ghidra (ex. C:\\ghidra_11.4_PUBLIC)'}
+            value={ghPath} onChange={(e) => setGhPath(e.target.value)} />
+          <button className="btn sm" disabled={ghBusy} onClick={async () => { const f = await kron.dialog.folder(); if (f) { setGhPath(f); await detectGhidra(f); } }}>📁 Parcourir…</button>
+          <button className="btn sm primary" disabled={ghBusy} onClick={() => detectGhidra(ghPath.trim())}>{ghBusy ? '…' : 'Enregistrer et détecter'}</button>
+          {!!settings.ghidraPath && <button className="btn sm ghost" disabled={ghBusy} onClick={() => { setGhPath(''); detectGhidra(''); }}>Effacer</button>}
+        </div>
+        <div className="grid g2" style={{ marginTop: 12 }}>
+          <label><b className="small">Fonctions décompilées au maximum</b>
+            <input className="input" type="number" min={1} max={2000} value={settings.ghidraMaxFunctions}
+              onChange={(e) => saveSettings({ ghidraMaxFunctions: Number(e.target.value) })} />
+            <span className="small muted">Les plus grosses d’abord. 300 par défaut.</span>
+          </label>
+          <label><b className="small">Délai maximum d’une analyse (secondes)</b>
+            <input className="input" type="number" min={60} max={7200} step={60} value={settings.ghidraTimeoutSec}
+              onChange={(e) => saveSettings({ ghidraTimeoutSec: Number(e.target.value) })} />
+            <span className="small muted">Au-delà, Ghidra est arrêté. 900 s par défaut.</span>
+          </label>
+        </div>
+        {gh?.found && (
+          <p className="small muted" style={{ marginBottom: 0 }}>
+            Les outils <span className="mono">ghidra_analyze</span>, <span className="mono">ghidra_functions</span>, <span className="mono">ghidra_decompile</span> et{' '}
+            <span className="mono">ghidra_strings</span> sont proposés à l’IA en lecture seule, limités à vos dossiers autorisés. Désactivables dans « Outils MCP ».
+          </p>
+        )}
+        {!gh?.found && !!gh?.searched?.length && (
+          <details style={{ marginTop: 8 }}>
+            <summary className="small muted" style={{ cursor: 'pointer' }}>Emplacements examinés ({gh.searched.length})</summary>
+            <div className="small muted mono" style={{ maxHeight: 140, overflow: 'auto', marginTop: 6 }}>{gh.searched.join('\n')}</div>
+          </details>
+        )}
       </div>
 
       <div className="card" style={{ marginBottom: 14 }}>

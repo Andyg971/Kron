@@ -93,8 +93,8 @@ export function PerformancePage() {
 
         <div className="card">
           <h3>Vérifier l’utilisation GPU</h3>
-          <p className="small muted" style={{ marginTop: 0 }}>Exécute réellement la commande suivante dans Windows et affiche sa sortie :</p>
-          <pre className="out" style={{ marginBottom: 10 }}>PS&gt; ollama ps</pre>
+          <p className="small muted" style={{ marginTop: 0 }}>Exécute réellement la commande suivante sur votre ordinateur et affiche sa sortie :</p>
+          <pre className="out" style={{ marginBottom: 10 }}>$ ollama ps</pre>
           <button className="btn primary" onClick={checkGpu} disabled={psBusy}>{psBusy ? 'Exécution…' : '▶ Vérifier l’utilisation GPU'}</button>
           {ps && <pre className="out" style={{ marginTop: 10, borderColor: ps.ok ? 'var(--line)' : 'rgba(255,93,108,.5)' }}>{ps.output}</pre>}
         </div>

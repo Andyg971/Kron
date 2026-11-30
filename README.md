@@ -5,13 +5,13 @@
 **Un assistant IA 100 % local pour Windows.**
 Vos modèles Ollama, un accès contrôlé à vos fichiers et à PowerShell, et rien ne sort de votre PC.
 
-### [⬇️ Télécharger KronAi pour Windows](https://github.com/Andyg971/KronAi/releases/latest/download/Installer-KronAi.exe)
+[![Télécharger pour Windows](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Windows%20(.exe)-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Andyg971/KronAi/releases/latest/download/Installer-KronAi.exe)
+[![Télécharger pour macOS](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-macOS%20Apple%20Silicon%20(.dmg)-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Andyg971/KronAi/releases)
 
-[![Télécharger](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Installer--KronAi.exe-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Andyg971/KronAi/releases/latest/download/Installer-KronAi.exe)
-
-Windows 10/11 · 64 bits · ~140 Mo · [toutes les versions](https://github.com/Andyg971/KronAi/releases)
+Windows 10/11 64 bits · macOS 12+ Apple Silicon · [toutes les versions](https://github.com/Andyg971/KronAi/releases)
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)
+![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple&logoColor=white)
 ![Electron](https://img.shields.io/badge/Electron-React%20%2B%20TypeScript-47848F?logo=electron&logoColor=white)
 ![Local](https://img.shields.io/badge/100%25-local-2ea44f)
 ![Version](https://img.shields.io/badge/version-1.2.1-blue)
@@ -26,6 +26,7 @@ KronAi est une application de bureau qui fait le lien entre :
 
 - **[Ollama](https://ollama.com)** : fait tourner des modèles d'IA (Qwen, DeepSeek…) sur votre machine ;
 - **[Desktop Commander](https://github.com/wonderwhy-er/DesktopCommanderMCP)** (serveur MCP) : permet à l'IA de lire, créer et modifier des fichiers et de lancer des commandes ;
+- **[Ghidra](https://ghidra-sre.org)** (facultatif) : décompile vos binaires, directement depuis l'application ;
 - **une couche de sécurité** : dossiers autorisés, confirmation avant chaque action sensible, journal et annulation.
 
 Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, sans compte, sans télémétrie**.
@@ -43,37 +44,56 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 | **Performances** | CPU, RAM, GPU en direct, modèle chargé (répartition CPU/GPU), bouton **Vérifier l'utilisation GPU** (lance un vrai `ollama ps`). |
 | **Paramètres** | Mode d'accès, dossiers autorisés, choix du modèle par mode, serveurs MCP supplémentaires (ex. Ghidra). |
 
+**Ghidra intégré** : si Ghidra est installé sur votre machine, KronAi le détecte et l'utilise pour décompiler un exécutable (`.exe`, `.dll`, `.so`, `.dylib`…). L'IA elle-même peut interroger le binaire depuis le chat. Voir [Reverse engineering avec Ghidra](#reverse-engineering-avec-ghidra).
+
 **Choix automatique du modèle** : chaque mode utilise par défaut le modèle le plus adapté (Rapide → `qwen2.5:3b`, Code → `qwen2.5-coder:7b`, Raisonnement → `qwen3:8b`, Reverse → `deepseek-coder:6.7b`). Modifiable dans les Paramètres.
 
 ## Installation
 
-### Option A : l'installateur (recommandé)
+### Windows — l'installateur
 
-1. Installez **[Ollama pour Windows](https://ollama.com/download)** et lancez-le.
-2. Cliquez sur **[Télécharger KronAi](https://github.com/Andyg971/KronAi/releases/latest/download/Installer-KronAi.exe)** (ou prenez `Installer-KronAi.exe` sur la page **[Releases](https://github.com/Andyg971/KronAi/releases)**).
-3. Lancez-le. KronAi s'installe pour votre utilisateur (aucun droit administrateur) et crée un **raccourci sur le Bureau**.
-4. Ouvrez KronAi, allez dans **Gestion des modèles** et téléchargez un modèle (par ex. `qwen2.5:3b` pour commencer, léger et rapide).
+1. Installez **[Ollama pour Windows](https://ollama.com/download)** et lancez-le. *(KronAi sait aussi l'installer pour vous : voir ci-dessous.)*
+2. Téléchargez **[Installer-KronAi.exe](https://github.com/Andyg971/KronAi/releases/latest/download/Installer-KronAi.exe)**.
+3. Lancez-le : KronAi s'installe pour votre utilisateur (aucun droit administrateur) et crée un **raccourci sur le Bureau**.
+4. Ouvrez KronAi, puis **Gestion des modèles** pour télécharger un modèle (`qwen2.5:3b` pour commencer : léger et rapide).
 
 > Windows peut afficher un avertissement « SmartScreen » car l'installateur n'est pas signé numériquement : cliquez sur *Informations complémentaires* puis *Exécuter quand même*.
 
-### Option B : depuis les sources
+### macOS (Apple Silicon)
 
-Prérequis : Windows 10/11, **Node.js 20+**, **Ollama** lancé.
+Un `.dmg` est publié dans les [Releases](https://github.com/Andyg971/KronAi/releases) quand une version macOS est disponible. L'application n'étant pas signée par un certificat Apple payant, macOS la bloque au premier lancement : faites un **clic droit → Ouvrir**, ou lancez une fois :
 
-```powershell
+```bash
+xattr -dr com.apple.quarantine /Applications/KronAi.app
+```
+
+Vous pouvez aussi construire le `.dmg` vous-même sur votre Mac, c'est une seule commande (voir ci-dessous).
+
+### Ollama ne manque jamais longtemps
+
+Si Ollama n'est pas installé ou ne répond pas, KronAi affiche un bandeau qui propose de **l'installer** (via `winget` sur Windows, Homebrew sur macOS) ou de **le démarrer**. Une confirmation vous est demandée avant toute installation, et la commande exécutée est affichée en clair.
+
+### Depuis les sources
+
+Prérequis : **Node.js 20+**, et **Ollama** installé.
+
+```bash
 git clone https://github.com/Andyg971/KronAi.git
 cd KronAi
 npm install      # 2 à 4 min la première fois
 npm start        # compile puis ouvre KronAi
 ```
 
-Autres commandes :
+Sur Windows, vous pouvez aussi double-cliquer sur **`Lancer KronAi.cmd`** ; sur macOS, sur **`Lancer KronAi.command`**.
 
 | Commande | Rôle |
 |---|---|
 | `npm run dev` | Mode développement avec rechargement à chaud (`F12` = outils de développement) |
-| `npm test` | Lance les tests du backend (faux serveur Ollama + vrai Desktop Commander) |
-| `npm run dist` | Génère l'application empaquetée dans `release\` |
+| `npm test` | Tests du backend (faux serveur Ollama, vrai Desktop Commander, faux Ghidra) |
+| `npm run dist:win` | Construit l'application Windows dans `release\` |
+| `npm run dist:mac` | Construit `release/KronAi-<version>-arm64.dmg` — **à lancer depuis un Mac Apple Silicon** |
+
+> Le `.dmg` ne peut pas être construit ailleurs que sur un Mac : macOS exige au minimum une signature locale, qui ne peut être posée que par `codesign`.
 
 ## Premiers pas
 
@@ -81,6 +101,23 @@ Autres commandes :
 2. Dans **Paramètres**, vérifiez les **dossiers autorisés** (Documents et Bureau par défaut).
 3. Ouvrez **Chat IA**, choisissez un mode et posez votre question.
 4. Pour que l'IA modifie des fichiers, passez de **Lecture seule** à **Modification** dans la barre du haut. Chaque action sensible vous demandera confirmation.
+
+## Reverse engineering avec Ghidra
+
+KronAi ne réimplémente pas Ghidra : il appelle **`support/analyzeHeadless`**, l'analyseur en ligne de commande officiel fourni avec Ghidra, avec un script d'export écrit par KronAi. Rien d'inventé, rien de réseau.
+
+**Mise en place** — installez [Ghidra](https://github.com/NationalSecurityAgency/ghidra/releases) (une archive à décompresser) et un **JDK 21 ou plus récent**. KronAi cherche l'installation tout seul dans les emplacements habituels ; sinon, indiquez le dossier dans *Paramètres → Ghidra* (celui qui contient `support/analyzeHeadless`).
+
+**Utilisation** — dans *Reverse Engineering* : **Choisir un binaire…** puis **Décompiler**. KronAi lance l'analyse (1 à 10 minutes selon la taille), affiche la progression, puis vous donne :
+
+- le format, l'architecture, le compilateur et l'empreinte MD5 du fichier ;
+- la liste des fonctions, les chaînes de caractères, et le **pseudo-code C** des plus grosses fonctions ;
+- le choix d'analyser tout le binaire ou une fonction précise avec le modèle local ;
+- l'export du pseudo-code et du rapport d'analyse.
+
+**L'IA peut s'en servir elle-même.** Dès que Ghidra est détecté, quatre outils en lecture seule sont proposés au modèle dans le chat : `ghidra_analyze`, `ghidra_functions`, `ghidra_decompile` et `ghidra_strings`. Vous pouvez donc demander « analyse ce .exe et dis-moi s'il contacte le réseau ». Ces outils sont limités à vos dossiers autorisés, et le résultat est mis en cache : un binaire n'est analysé qu'une fois.
+
+Vous pouvez toujours coller du pseudo-code venu d'ailleurs (IDA, Hopper, Binary Ninja) dans la zone d'analyse, et ajouter un serveur MCP Ghidra tiers dans *Paramètres → Serveurs MCP*.
 
 ## Sécurité
 
@@ -99,8 +136,8 @@ Autres commandes :
 - **Vitesse** : sans carte graphique compatible, Ollama calcule sur le processeur. Les petits modèles (`qwen2.5:3b`) répondent bien plus vite que les 7-8 milliards de paramètres. Le mode **Rapide** désactive les outils pour répondre au plus vite.
 - **DeepSeek Coder** n'a pas d'appel d'outils natif dans Ollama : KronAi utilise un protocole texte, moins fiable. Il reste excellent pour le Reverse Engineering ; pour les tâches qui modifient des fichiers, préférez `qwen2.5-coder:7b`.
 - **Mémoire** : un seul modèle est gardé en RAM à la fois (l'ancien est déchargé au changement).
-- **Ghidra** : ajoutez un serveur MCP Ghidra (ex. GhidraMCP) dans *Paramètres → Serveurs MCP* ; ses outils sont alors proposés à l'IA. Aucune intégration Ghidra n'est fournie d'office.
-- **Diagnostic** : `scripts\diagnostic.ps1` vérifie votre installation en lecture seule (rien n'est modifié).
+- **Ghidra** : l'analyse d'un gros binaire est longue et gourmande en mémoire. Réglez le nombre maximum de fonctions décompilées et le délai dans *Paramètres → Ghidra*.
+- **Diagnostic** : `scripts\diagnostic.ps1` (Windows) ou `sh scripts/diagnostic.sh` (macOS/Linux) vérifie votre installation en lecture seule.
 
 ## Architecture
 
@@ -112,8 +149,10 @@ src/
     security.ts  Dossiers autorisés, classification des risques, diff
     agent.ts     Boucle agent : modèle → outils → résultats → modèle
     journal.ts   Journal, sauvegardes, annulation
-    system.ts    CPU/RAM (systeminformation), GPU (WMI)
+    system.ts    CPU/RAM (systeminformation), GPU (WMI sous Windows, ioreg sous macOS)
     re.ts        Reverse engineering (découpage + synthèse)
+    ghidra.ts    Détection de Ghidra, analyzeHeadless, script d'export, cache
+    setup.ts     Détection / installation / démarrage d'Ollama
   preload/     Pont IPC sécurisé (contextIsolation, sandbox)
   renderer/    Interface React
 scripts/       Build, tests, diagnostic

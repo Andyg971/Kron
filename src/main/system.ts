@@ -37,6 +37,38 @@ async function windowsGpuCounters(): Promise<{ utilization: number | null; share
   }
 }
 
+/**
+ * macOS : les compteurs du GPU Apple Silicon sont lisibles sans privilèges via ioreg
+ * (PerformanceStatistics de la classe AGXAccelerator). Sur Mac Intel, la classe diffère.
+ */
+function macGpuCounters(): Promise<{ utilization: number | null; shared: number | null; dedicated: number | null }> {
+  const read = (cls: string) => new Promise<string>((resolve) => {
+    execFile('ioreg', ['-r', '-d', '1', '-w', '0', '-c', cls], { timeout: 6000 }, (err, out) => resolve(err ? '' : out));
+  });
+  return (async () => {
+    for (const cls of ['AGXAccelerator', 'IntelAccelerator', 'AMDRadeonAccelerator']) {
+      const out = await read(cls);
+      if (!out) continue;
+      const util = /"Device Utilization %"\s*=\s*(\d+)/.exec(out);
+      const inUse = /"In use system memory"\s*=\s*(\d+)/.exec(out);
+      const alloc = /"Alloc system memory"\s*=\s*(\d+)/.exec(out);
+      if (util || inUse) {
+        return {
+          utilization: util ? Math.min(100, Number(util[1])) : null,
+          shared: inUse ? Number(inUse[1]) : alloc ? Number(alloc[1]) : null,
+          dedicated: null,
+        };
+      }
+    }
+    return { utilization: null, shared: null, dedicated: null };
+  })();
+}
+
+const GPU_SOURCE: Record<string, string> = {
+  win32: 'Compteurs de performance Windows (WMI GPUEngine 3D)',
+  darwin: 'Compteurs macOS (ioreg, PerformanceStatistics)',
+};
+
 let lastGpu = { utilization: null as number | null, shared: null as number | null, dedicated: null as number | null, ts: 0 };
 let gpuBusy = false;
 
@@ -46,9 +78,10 @@ export async function stats(): Promise<SystemStats> {
     try { gpuNames = (await si.graphics()).controllers.map((c) => c.model).filter(Boolean); } catch { gpuNames = []; }
   }
   // Les compteurs GPU prennent ~1 s : on les rafraîchit en arrière-plan.
-  if (process.platform === 'win32' && !gpuBusy && Date.now() - lastGpu.ts > 2500) {
+  const counters = process.platform === 'win32' ? windowsGpuCounters : process.platform === 'darwin' ? macGpuCounters : null;
+  if (counters && !gpuBusy && Date.now() - lastGpu.ts > 2500) {
     gpuBusy = true;
-    windowsGpuCounters().then((g) => { lastGpu = { ...g, ts: Date.now() }; }).finally(() => { gpuBusy = false; });
+    counters().then((g) => { lastGpu = { ...g, ts: Date.now() }; }).finally(() => { gpuBusy = false; });
   }
   let running: SystemStats['ollama']['running'] = [];
   let connected = false;
@@ -64,7 +97,7 @@ export async function stats(): Promise<SystemStats> {
       utilization: i === 0 ? lastGpu.utilization : null,
       sharedUsed: i === 0 ? lastGpu.shared : null,
       dedicatedUsed: i === 0 ? lastGpu.dedicated : null,
-      source: process.platform === 'win32' ? 'Compteurs de performance Windows (WMI GPUEngine 3D)' : 'Non disponible sur ce système',
+      source: GPU_SOURCE[process.platform] ?? 'Non disponible sur ce système',
     })),
     ollama: { connected, running },
     ts: Date.now(),

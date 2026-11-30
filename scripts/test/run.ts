@@ -6,6 +6,7 @@ import * as ollama from '../../src/main/ollama';
 import * as mcp from '../../src/main/mcp';
 import * as agent from '../../src/main/agent';
 import * as re from '../../src/main/re';
+import * as ghidra from '../../src/main/ghidra';
 import { saveSettings, loadSettings } from '../../src/main/store';
 import { readJournal, undo } from '../../src/main/journal';
 import { evaluate, matchesAutoApprove } from '../../src/main/security';
@@ -35,7 +36,7 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   const st = await ollama.status();
   ok(st.connected && st.version === '0.12.0-fake', 'connexion à Ollama + version');
   const models = await ollama.listModels();
-  ok(models.length === 3, 'détection des 3 modèles via /api/tags');
+  ok(models.length === 4, 'détection des 4 modèles via /api/tags');
   ok(models.find((m) => m.name === 'deepseek-coder:6.7b')?.capabilities?.includes('tools') === false, 'deepseek-coder détecté SANS tool calling');
   let prog: any[] = [];
   await ollama.pull('llama3.2:1b', (p) => prog.push(p));
@@ -164,6 +165,54 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   await re.analyze({ id: 'j2', model: 'qwen2.5-coder:7b', task: 'report', language: 'auto', code: big }, (e) => reEv.push(e));
   const total = reEv.find((e) => e.type === 'progress')?.total;
   ok(total > 2 && /Synthèse globale/.test(reEv.at(-1).output), `gros fichier découpé en ${total - 1} parties + synthèse`);
+
+  console.log('\n[Ghidra]');
+  // Fausse installation : un dossier avec support/analyzeHeadless et une version.
+  const GH = path.join(T, 'ghidra_99.9_PUBLIC');
+  fs.mkdirSync(path.join(GH, 'support'), { recursive: true });
+  fs.mkdirSync(path.join(GH, 'Ghidra'), { recursive: true });
+  fs.writeFileSync(path.join(GH, 'Ghidra', 'application.properties'), 'application.name=Ghidra\napplication.version=99.9\n');
+  const headless = path.join(GH, 'support', process.platform === 'win32' ? 'analyzeHeadless.bat' : 'analyzeHeadless');
+  // Faux analyzeHeadless : écrit le fichier d'export attendu ($9 = chemin de sortie passé au script).
+  const EXPORT = ['##KRONAI 1', '##PROGRAM', 'name\tdemo.exe', 'format\tPortable Executable (PE)', 'language\tx86:LE:64:default', 'md5\tabc123',
+    '##FUNCTIONS 3', '00401200\t1200\t-\tmain', '00401000\t420\t-\tFUN_00401000', '00402000\t8\tthunk\tprintf',
+    '##STRINGS 2', '00404000\tClé invalide', '00404300\tligne1\\nligne2',
+    '##DECOMPILE 2',
+    '//== main @ 00401200 (1200 octets)', 'int main(void)', '{', '  return 0;', '}', '',
+    '//== FUN_00401000 @ 00401000 (420 octets)', 'void FUN_00401000(int param_1)', '{', '  *(int *)(param_1 + 0x10) = 1;', '}', '',
+    '##END'].join('\n');
+  fs.writeFileSync(path.join(T, 'export-modele.txt'), EXPORT);
+  if (process.platform === 'win32') {
+    fs.writeFileSync(headless, `@echo off\r\necho INFO  Packed database cache\r\necho INFO  KRONAI_PROGRESS 2/2 (GhidraScript)\r\ncopy /y "${path.join(T, 'export-modele.txt')}" %9 >nul\r\n`);
+  } else {
+    fs.writeFileSync(headless, `#!/bin/sh\necho "INFO  Packed database cache"\necho "INFO  KRONAI_PROGRESS 2/2 (GhidraScript)"\ncp "${path.join(T, 'export-modele.txt')}" "$9"\n`, { mode: 0o755 });
+  }
+  saveSettings({ ghidraPath: GH });
+  ghidra.invalidate();
+  const gst = await ghidra.detect(true);
+  ok(gst.found && gst.version === '99.9' && gst.dir === GH, `détection de Ghidra (version ${gst.version})`);
+  ok(ghidra.statusSync()?.found === true, 'statut Ghidra mémorisé (outils exposés à l’IA)');
+  ok(mcp.allTools().some((t) => t.name === 'ghidra_decompile'), 'outils ghidra_* proposés à l’IA quand Ghidra est présent');
+
+  const bin = path.join(ALLOWED, 'demo.exe');
+  fs.writeFileSync(bin, Buffer.from('MZ\x90\x00binaire de test'));
+  ok(evaluate('ghidra_decompile', { path: bin }, loadSettings()).needsConfirm === false, 'analyse Ghidra = lecture seule, sans confirmation');
+  ok(evaluate('ghidra_decompile', { path: path.join(OUTSIDE, 'x.exe') }, loadSettings()).allowed === false, 'binaire hors dossiers autorisés refusé');
+
+  const parsed = ghidra.parseOutput(bin, EXPORT, 1000);
+  ok(parsed.functions.length === 3 && parsed.decompiled.length === 2 && parsed.strings.length === 2, 'lecture de l’export Ghidra (fonctions, chaînes, pseudo-code)');
+  ok(parsed.strings[1].text === 'ligne1\nligne2', 'retours à la ligne des chaînes rétablis');
+  ok(/int main\(void\)/.test(ghidra.codeOf(parsed, { name: 'main' })), 'pseudo-code d’une fonction précise');
+  ok(/non incluses/.test(ghidra.codeOf(parsed, { maxChars: 60 })), 'pseudo-code tronqué proprement pour le contexte du modèle');
+
+  const gEv: any[] = [];
+  const an = await ghidra.analyze({ id: 'g1', binary: bin }, (e) => gEv.push(e));
+  ok(an.functions.length === 3 && an.program.format === 'Portable Executable (PE)', 'analyse complète d’un binaire via analyzeHeadless');
+  ok(gEv.some((e) => e.type === 'progress' && /2\/2/.test(e.step)), 'progression de la décompilation remontée à l’interface');
+  ok(!!ghidra.cached(bin), 'résultat mis en cache (pas de seconde analyse)');
+  let refused = '';
+  try { await ghidra.analyze({ id: 'g2', binary: path.join(OUTSIDE, 'x.exe') }); } catch (e: any) { refused = e.message; }
+  ok(/introuvable|autoris/i.test(refused), 'binaire hors dossiers autorisés refusé par l’analyse');
 
   await mcp.stopAll();
   srv.close();

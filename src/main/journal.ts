@@ -98,7 +98,7 @@ export async function undo(id: string): Promise<string> {
       break;
     }
     case 'trash':
-      throw new Error(`Restaurez « ${path.basename(u.files[0])} » depuis la Corbeille Windows (clic droit → Restaurer).`);
+      throw new Error(`Restaurez « ${path.basename(u.files[0])} » depuis la Corbeille (clic droit → ${process.platform === 'darwin' ? 'Remettre' : 'Restaurer'}).`);
   }
   appendJournal({ ...e, undo: { ...u, done: true } });
   appendJournal({ tool: 'undo', args: { of: id }, outcome: 'ok', detail: msg });

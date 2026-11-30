@@ -60,7 +60,7 @@ export function ModelsPage() {
 
       {!ollama.connected && (
         <div className="notice err" style={{ marginBottom: 16 }}>
-          <strong>Ollama est injoignable sur localhost:11434.</strong> {ollama.error} Lancez l’application Ollama (icône près de l’horloge) ou exécutez <code>ollama serve</code> dans PowerShell.
+          <strong>Ollama est injoignable sur localhost:11434.</strong> {ollama.error} Lancez l’application Ollama ou exécutez <code>ollama serve</code> dans un terminal.
         </div>
       )}
 

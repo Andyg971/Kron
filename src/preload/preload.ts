@@ -22,8 +22,10 @@ const api = {
   journal: { list: invoke('journal:list'), undo: invoke('journal:undo'), openFolder: invoke('journal:open-folder') },
   system: { stats: invoke('system:stats') },
   fs: { list: invoke('fs:list'), read: invoke('fs:read'), reveal: invoke('fs:reveal') },
-  dialog: { folder: invoke('dialog:folder'), attach: invoke('dialog:attach'), save: invoke('dialog:save') },
+  dialog: { folder: invoke('dialog:folder'), attach: invoke('dialog:attach'), save: invoke('dialog:save'), binary: invoke('dialog:binary') },
   re: { analyze: invoke('re:analyze'), cancel: invoke('re:cancel'), onEvent: on('re:event') },
+  ghidra: { status: invoke('ghidra:status'), analyze: invoke('ghidra:analyze'), cancel: invoke('ghidra:cancel'), cached: invoke('ghidra:cached'), onEvent: on('ghidra:event') },
+  setup: { status: invoke('setup:status'), install: invoke('setup:install'), start: invoke('setup:start'), downloadPage: invoke('setup:download-page'), onEvent: on('setup:event') },
   app: { info: invoke('app:info') },
 };
 

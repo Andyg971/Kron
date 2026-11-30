@@ -18,13 +18,21 @@ function ensureDir(d: string) {
 const DEFAULT_DISABLED = ['get_config', 'get_usage_stats', 'get_recent_tool_calls', 'list_searches', 'kill_process', 'write_pdf',
   'read_multiple_files', 'stop_search', 'interact_with_process', 'list_sessions', 'list_processes'];
 
+/** Commandes sans risque, auto-approuvées : dépendent du système (PowerShell sous Windows, zsh/bash ailleurs). */
+const AUTO_APPROVE: Record<string, string[]> = {
+  win32: ['ollama ps', 'ollama list', 'git status', 'git diff', 'git log', 'dir', 'Get-ChildItem', 'Get-Location', 'node -v', 'npm -v', 'python --version', 'systeminfo'],
+  darwin: ['ollama ps', 'ollama list', 'git status', 'git diff', 'git log', 'ls', 'pwd', 'file', 'otool -L', 'node -v', 'npm -v', 'python3 --version', 'sw_vers', 'uname -a'],
+  linux: ['ollama ps', 'ollama list', 'git status', 'git diff', 'git log', 'ls', 'pwd', 'file', 'node -v', 'npm -v', 'python3 --version', 'uname -a'],
+};
+export const autoApproveDefaults = () => AUTO_APPROVE[process.platform] ?? AUTO_APPROVE.linux;
+
 export const DEFAULT_SETTINGS: Settings = {
   ollamaUrl: 'http://127.0.0.1:11434',
   defaultModel: 'qwen2.5-coder:7b',
   accessMode: 'readonly',
   allowedFolders: [path.join(os.homedir(), 'Documents'), path.join(os.homedir(), 'Desktop')],
   confirmWrites: true,
-  autoApproveCommands: ['ollama ps', 'ollama list', 'git status', 'git diff', 'git log', 'dir', 'Get-ChildItem', 'Get-Location', 'node -v', 'npm -v', 'python --version'],
+  autoApproveCommands: autoApproveDefaults(),
   numCtx: 8192,
   temperature: 0.4,
   unloadOnSwitch: true,
@@ -35,9 +43,12 @@ export const DEFAULT_SETTINGS: Settings = {
   ],
   // Outils désactivés par défaut : peu utiles pour un modèle 7B et ils alourdissent le prompt.
   disabledTools: [...DEFAULT_DISABLED],
-  settingsVersion: 2,
+  settingsVersion: 3,
   autoModel: true,
   modeModels: { fast: 'qwen2.5:3b', chat: 'qwen2.5-coder:7b', code: 'qwen2.5-coder:7b', reason: 'qwen3:8b', reverse: 'deepseek-coder:6.7b' },
+  ghidraPath: '',
+  ghidraMaxFunctions: 300,
+  ghidraTimeoutSec: 900,
 };
 
 /** N'accepte qu'une URL Ollama locale : les fichiers ne doivent jamais partir vers un service externe. */
@@ -68,12 +79,22 @@ export function loadSettings(): Settings {
     console.error('settings.json illisible, valeurs par défaut utilisées', e);
   }
   s.ollamaUrl = sanitizeOllamaUrl(s.ollamaUrl);
-  // Migration v1 → v2 (version 1.1) : réglages orientés vitesse.
-  if ((s.settingsVersion || 1) < 2) {
+  // Migrations des réglages enregistrés par une version précédente.
+  const from = s.settingsVersion || 1;
+  if (from < 2) {
+    // v1 → v2 (1.1) : réglages orientés vitesse.
     s.disabledTools = Array.from(new Set([...(s.disabledTools || []), ...DEFAULT_DISABLED]));
     if (s.keepAlive === '10m') s.keepAlive = '30m';
-    s.settingsVersion = 2;
-    try { fs.writeFileSync(file, JSON.stringify(s, null, 2)); } catch { /* ignore */ }
+  }
+  if (from < 3) {
+    // v2 → v3 (1.3) : commandes propres au système et réglages Ghidra.
+    s.autoApproveCommands = Array.from(new Set([...(s.autoApproveCommands || []), ...autoApproveDefaults()]));
+    s.ghidraMaxFunctions = s.ghidraMaxFunctions || 300;
+    s.ghidraTimeoutSec = s.ghidraTimeoutSec || 900;
+  }
+  if (from < 3) {
+    s.settingsVersion = 3;
+    try { fs.writeFileSync(file, JSON.stringify(s, null, 2)); } catch { /* disque en lecture seule */ }
   }
   if (!s.mcpServers?.some((m) => m.kind === 'bundled-desktop-commander')) {
     s.mcpServers = [...DEFAULT_SETTINGS.mcpServers, ...(s.mcpServers || [])];
@@ -88,6 +109,8 @@ export function saveSettings(patch: Partial<Settings>): Settings {
   s.allowedFolders = Array.from(new Set(s.allowedFolders.map((f) => path.resolve(f))));
   s.numCtx = Math.max(2048, Math.min(131072, Math.round(s.numCtx || 8192)));
   s.maxAgentSteps = Math.max(1, Math.min(100, Math.round(s.maxAgentSteps || 25)));
+  s.ghidraMaxFunctions = Math.max(1, Math.min(2000, Math.round(s.ghidraMaxFunctions || 300)));
+  s.ghidraTimeoutSec = Math.max(60, Math.min(7200, Math.round(s.ghidraTimeoutSec || 900)));
   cached = s;
   fs.writeFileSync(path.join(ensureDir(dataDir()), 'settings.json'), JSON.stringify(s, null, 2));
   return s;

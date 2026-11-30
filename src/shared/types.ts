@@ -32,6 +32,12 @@ export interface Settings {
   /** choisir automatiquement le modèle selon le mode */
   autoModel: boolean;
   modeModels: { fast: string; chat: string; code: string; reason: string; reverse: string };
+  /** dossier d'installation de Ghidra (vide = détection automatique) */
+  ghidraPath?: string;
+  /** nombre maximum de fonctions décompilées par binaire */
+  ghidraMaxFunctions: number;
+  /** délai maximum d'une analyse Ghidra, en secondes */
+  ghidraTimeoutSec: number;
 }
 
 export type ModelRole = keyof Settings['modeModels'];
@@ -207,3 +213,60 @@ export type ReEvent =
   | { type: 'section'; jobId: string; title: string }
   | { type: 'done'; jobId: string; output: string }
   | { type: 'error'; jobId: string; error: string };
+
+// ---------- Ghidra ----------
+
+export interface GhidraStatus {
+  found: boolean;
+  /** dossier d'installation */
+  dir?: string;
+  /** chemin de support/analyzeHeadless */
+  headless?: string;
+  version?: string;
+  /** version de Java détectée, null si Java est absent du PATH */
+  java?: string | null;
+  error?: string;
+  /** emplacements examinés (affichés pour aider au diagnostic) */
+  searched: string[];
+}
+
+export interface GhidraFunction {
+  addr: string;
+  size: number;
+  /** "-", "thunk" ou "external" */
+  kind: string;
+  name: string;
+}
+
+export interface GhidraAnalysis {
+  binary: string;
+  /** métadonnées du programme : name, format, language, compiler, md5, base */
+  program: Record<string, string>;
+  functions: GhidraFunction[];
+  strings: { addr: string; text: string }[];
+  decompiled: { name: string; addr: string; code: string }[];
+  notes: string[];
+  ms: number;
+}
+
+export type GhidraEvent =
+  | { type: 'progress'; jobId: string; step: string; pct?: number }
+  | { type: 'done'; jobId: string; analysis: GhidraAnalysis }
+  | { type: 'error'; jobId: string; error: string };
+
+// ---------- Installation d'Ollama ----------
+
+export interface OllamaSetup {
+  /** binaire ollama trouvé sur la machine */
+  installed: boolean;
+  binary?: string;
+  version?: string;
+  /** l'API locale répond */
+  running: boolean;
+  error?: string;
+  installer: { kind: 'winget' | 'brew' | 'script' | 'none'; command: string; label: string; available: boolean };
+  downloadUrl: string;
+  platform: string;
+}
+
+export type SetupEvent = { type: 'log'; text: string };
