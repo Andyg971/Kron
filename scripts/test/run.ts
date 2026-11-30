@@ -47,7 +47,8 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(!(await ollama.listModels()).some((m) => m.name === 'qwen3:8b'), 'suppression d’un modèle');
   fake.state.deleted = [];
   const cli = await ollama.ollamaPsCli();
-  ok(!cli.ok && /introuvable/.test(cli.output), 'ollama ps : message clair si la CLI est absente (CLI réelle testée sur Windows)');
+  // Avec Ollama installé (cas d'un poste de développement), la vraie CLI répond ; sans lui, le message doit être clair.
+  ok(cli.ok ? typeof cli.output === 'string' : /introuvable/.test(cli.output), 'ollama ps : sortie de la CLI, ou message clair si elle est absente');
 
   console.log('\n[MCP Desktop Commander]');
   await mcp.startAll();
