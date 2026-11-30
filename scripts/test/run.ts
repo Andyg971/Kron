@@ -1,0 +1,172 @@
+// Test de bout en bout du backend : faux Ollama + vrai Desktop Commander via MCP stdio.
+import fs from 'node:fs';
+import path from 'node:path';
+import * as fake from './fake-ollama.mjs';
+import * as ollama from '../../src/main/ollama';
+import * as mcp from '../../src/main/mcp';
+import * as agent from '../../src/main/agent';
+import * as re from '../../src/main/re';
+import { saveSettings, loadSettings } from '../../src/main/store';
+import { readJournal, undo } from '../../src/main/journal';
+import { evaluate, matchesAutoApprove } from '../../src/main/security';
+
+const T = process.env.KRON_TEST_DIR!;
+const ALLOWED = path.join(T, 'allowed');
+const OUTSIDE = path.join(T, 'outside');
+let pass = 0, fail = 0;
+const ok = (cond: any, label: string) => { if (cond) { pass++; console.log('  ✔', label); } else { fail++; console.log('  ✘', label); } };
+
+async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = []) {
+  const events: any[] = [];
+  const confirms: any[] = [];
+  await agent.run({ runId: 'r' + Math.random(), text: 'go', model: 'qwen2.5-coder:7b', mode: 'chat', ...input } as any, (e) => events.push(e), async (req) => { confirms.push(req); return answers.shift() ?? false; });
+  const done = events.find((e) => e.type === 'done');
+  return { events, confirms, conv: done?.conversation, tools: done?.conversation.messages.flatMap((m: any) => m.toolCalls || []) };
+}
+
+(async () => {
+  fs.mkdirSync(ALLOWED, { recursive: true }); fs.mkdirSync(OUTSIDE, { recursive: true });
+  fs.writeFileSync(path.join(ALLOWED, 'main.c'), 'int main(){\n  return 0;\n}\n');
+  fs.writeFileSync(path.join(OUTSIDE, 'secret.txt'), 'secret');
+  const srv: any = await fake.start();
+  saveSettings({ allowedFolders: [ALLOWED], accessMode: 'readonly', autoApproveCommands: ['echo', 'ollama ps'] });
+
+  console.log('\n[Ollama]');
+  const st = await ollama.status();
+  ok(st.connected && st.version === '0.12.0-fake', 'connexion à Ollama + version');
+  const models = await ollama.listModels();
+  ok(models.length === 3, 'détection des 3 modèles via /api/tags');
+  ok(models.find((m) => m.name === 'deepseek-coder:6.7b')?.capabilities?.includes('tools') === false, 'deepseek-coder détecté SANS tool calling');
+  let prog: any[] = [];
+  await ollama.pull('llama3.2:1b', (p) => prog.push(p));
+  ok(prog.at(-1)?.done && !prog.at(-1)?.error && prog.some((p) => p.completed === 50), 'téléchargement d’un modèle avec progression');
+  await ollama.deleteModel('qwen3:8b');
+  ok(!(await ollama.listModels()).some((m) => m.name === 'qwen3:8b'), 'suppression d’un modèle');
+  fake.state.deleted = [];
+  const cli = await ollama.ollamaPsCli();
+  ok(!cli.ok && /introuvable/.test(cli.output), 'ollama ps : message clair si la CLI est absente (CLI réelle testée sur Windows)');
+
+  console.log('\n[MCP Desktop Commander]');
+  await mcp.startAll();
+  for (let i = 0; i < 60 && mcp.statuses()[0].state !== 'connected'; i++) await new Promise((r) => setTimeout(r, 500));
+  const s0 = mcp.statuses()[0];
+  ok(s0.state === 'connected', `connexion MCP (${s0.serverVersion}) ${s0.error || ''}`);
+  const tools = mcp.allTools();
+  ok(tools.some((t) => t.name === 'read_file') && tools.some((t) => t.name === 'start_process'), `${tools.length} outils réels listés`);
+  ok(!tools.some((t) => t.name === 'set_config_value'), 'set_config_value masqué (config DC protégée)');
+  ok(tools.some((t) => t.name === 'delete_path' && t.native), 'outil natif delete_path (Corbeille) présent');
+
+  console.log('\n[Agent — streaming + lecture]');
+  fake.state.script = [
+    { content: 'Je regarde le dossier.', tool_calls: [{ name: 'list_directory', arguments: { path: ALLOWED } }] },
+    { tool_calls: [{ name: 'read_file', arguments: { path: path.join(ALLOWED, 'main.c') } }] },
+    { content: 'Le fichier contient une fonction main.' },
+  ];
+  let r = await runAgent({});
+  ok(r.events.filter((e) => e.type === 'token').length > 2, 'streaming token par token');
+  ok(r.tools[0]?.status === 'done' && /main\.c/.test(r.tools[0].result), 'list_directory via MCP');
+  ok(r.tools[1]?.status === 'done' && /return 0/.test(r.tools[1].result), 'read_file via MCP');
+  const lastReq = fake.state.requests.at(-1);
+  ok(lastReq.tools?.length > 5 && lastReq.messages.some((m: any) => m.role === 'tool' && /return 0/.test(m.content)), 'résultats d’outils renvoyés au modèle (tool calling natif)');
+  ok(!lastReq.tools.some((t: any) => JSON.stringify(t.function.parameters).includes('"origin"')), 'paramètre interne "origin" retiré des schémas');
+
+  console.log('\n[Vitesse — mode rapide, outils compacts, préchargement]');
+  const toolChars = JSON.stringify(lastReq.tools).length;
+  ok(toolChars < 5000, `outils compacts envoyés au modèle : ${toolChars} caractères (≈ ${Math.round(toolChars / 3.5)} tokens, contre ~4 100 tokens avant)`);
+  ok(lastReq.messages[0].content.length < 1200, `prompt système court : ${lastReq.messages[0].content.length} caractères`);
+  fake.state.script = [{ content: 'TCP est fiable, UDP est rapide.' }];
+  r = await runAgent({ mode: 'fast' as any });
+  const fastReq = fake.state.requests.at(-1);
+  ok(!fastReq.tools && fastReq.messages[0].content.length < 400, `mode ⚡ Rapide : aucun outil, prompt de ${fastReq.messages[0].content.length} caractères`);
+  fake.state.loaded = ['qwen3:8b'];
+  await agent.warmup('qwen2.5-coder:7b');
+  ok(!fake.state.loaded.includes('qwen3:8b'), 'préchargement : décharge l’ancien modèle avant de charger le nouveau');
+
+  console.log('\n[Sécurité — lecture seule & dossiers autorisés]');
+  fake.state.script = [{ tool_calls: [{ name: 'read_file', arguments: { path: path.join(OUTSIDE, 'secret.txt') } }] }, { content: 'ok' }];
+  r = await runAgent({});
+  ok(r.tools[0].status === 'blocked', 'lecture hors dossier autorisé bloquée');
+  fake.state.script = [{ tool_calls: [{ name: 'write_file', arguments: { path: path.join(ALLOWED, 'x.txt'), content: 'x' } }] }, { content: 'ok' }];
+  r = await runAgent({});
+  ok(r.tools[0].status === 'blocked' && !fs.existsSync(path.join(ALLOWED, 'x.txt')), 'écriture bloquée en mode lecture seule');
+  fake.state.script = [{ tool_calls: [{ name: 'read_file', arguments: { path: 'https://example.com', isUrl: true } }] }, { content: 'ok' }];
+  r = await runAgent({});
+  ok(r.tools[0].status === 'blocked', 'lecture d’URL bloquée (aucune sortie réseau)');
+  ok(!evaluate('start_process', { command: 'echo hi; rm -rf /' }, { ...loadSettings(), accessMode: 'modify' }).risk.match(/safe/), 'commande chaînée jamais auto-approuvée');
+  ok(matchesAutoApprove('ollama ps', ['ollama ps']) && !matchesAutoApprove('ollama psx', ['ollama ps']), 'auto-approbation par préfixe exact');
+  ok(evaluate('start_process', { command: 'Start-Process powershell -Verb RunAs' }, { ...loadSettings(), accessMode: 'modify' }).risk === 'admin', 'commande admin détectée');
+  ok(evaluate('start_process', { command: 'Remove-Item -Recurse C:\\x' }, { ...loadSettings(), accessMode: 'modify' }).risk === 'irreversible', 'suppression shell = irréversible');
+
+  console.log('\n[Mode modification — création, modification, suppression, commandes]');
+  saveSettings({ accessMode: 'modify', confirmWrites: true });
+  const rapport = path.join(ALLOWED, 'docs', 'rapport.md');
+  fake.state.script = [
+    { tool_calls: [{ name: 'create_directory', arguments: { path: path.join(ALLOWED, 'docs') } }] },
+    { tool_calls: [{ name: 'write_file', arguments: { path: rapport, content: '# Rapport\nligne 1\n' } }] },
+    { tool_calls: [{ name: 'edit_block', arguments: { file_path: rapport, old_string: 'ligne 1', new_string: 'ligne modifiée' } }] },
+    { tool_calls: [{ name: 'start_process', arguments: { command: 'echo bonjour-kronai', timeout_ms: 5000 } }] },
+    { tool_calls: [{ name: 'start_process', arguments: { command: 'touch ' + path.join(ALLOWED, 'cmd.txt'), timeout_ms: 5000 } }] },
+    { tool_calls: [{ name: 'delete_path', arguments: { path: path.join(ALLOWED, 'main.c') } }] },
+    { content: `Rapport créé : ${rapport}` },
+  ];
+  r = await runAgent({}, [true, true, true, false, true]);
+  const byName = (n: string) => r.tools.filter((t: any) => t.name === n);
+  ok(fs.existsSync(path.join(ALLOWED, 'docs')), 'création de dossier');
+  ok(fs.readFileSync(rapport, 'utf8').includes('ligne modifiée'), 'création + modification de fichier (write_file, edit_block)');
+  ok(r.confirms[1]?.preview?.includes('# Rapport'), 'aperçu du contenu affiché avant écriture');
+  ok(byName('start_process')[0].status === 'done' && /bonjour-kronai/.test(byName('start_process')[0].result), 'commande auto-approuvée exécutée sans confirmation');
+  ok(byName('start_process')[1].status === 'denied' && !fs.existsSync(path.join(ALLOWED, 'cmd.txt')), 'commande refusée par l’utilisateur → non exécutée');
+  ok(byName('delete_path')[0].status === 'done' && !fs.existsSync(path.join(ALLOWED, 'main.c')) && fs.readdirSync(path.join(T, 'trash')).length === 1, 'suppression avec confirmation → Corbeille');
+  ok(r.confirms.find((c: any) => c.tool === 'delete_path')?.risk === 'destructive', 'suppression signalée comme destructive');
+
+  console.log('\n[Journal & annulation]');
+  const j = readJournal();
+  ok(j.some((e) => e.tool === 'write_file' && e.outcome === 'ok') && j.some((e) => e.outcome === 'denied') && j.some((e) => e.outcome === 'blocked'), 'journal : ok / refusé / bloqué');
+  const editEntry = j.find((e) => e.tool === 'edit_block' && e.outcome === 'ok')!;
+  await undo(editEntry.id);
+  ok(fs.readFileSync(rapport, 'utf8').includes('ligne 1'), 'annulation d’une modification (restauration de sauvegarde)');
+  let threw = false; try { await undo(editEntry.id); } catch { threw = true; }
+  ok(threw, 'double annulation refusée');
+
+  console.log('\n[Modèle sans tool calling natif — deepseek-coder (protocole texte)]');
+  fake.state.script = [
+    { content: 'Je lis le rapport.\n<tool_call>{"name": "read_file", "arguments": {"path": ' + JSON.stringify(rapport) + '}}</tool_call>' },
+    { content: 'Le rapport contient un titre.' },
+  ];
+  r = await runAgent({ model: 'deepseek-coder:6.7b' });
+  const dsReq = fake.state.requests.at(-2);
+  ok(!dsReq.tools && /<tool_call>/.test(dsReq.messages[0].content), 'pas de paramètre tools, protocole décrit dans le prompt système');
+  ok(r.tools[0]?.status === 'done' && /Rapport/.test(r.tools[0].result), 'appel d’outil analysé depuis le texte et exécuté');
+  ok(fake.state.requests.at(-1).messages.some((m: any) => m.role === 'user' && m.content.startsWith('<tool_result')), 'résultat renvoyé au modèle en <tool_result>');
+  ok(!fake.state.loaded.includes('qwen2.5-coder:7b'), 'ancien modèle déchargé lors du changement (1 seul modèle en RAM)');
+
+  console.log('\n[Réflexion qwen3 + interruption + erreurs]');
+  fake.state.script = [{ thinking: 'Calculons 12*12…', content: '144' }];
+  r = await runAgent({ model: 'qwen3:8b', mode: 'reason' });
+  ok(r.events.some((e) => e.type === 'thinking') && fake.state.requests.at(-1).think === true, 'mode raisonnement : think activé et affiché');
+  fake.state.script = [{ content: 'long…', delayMs: 3000 }];
+  const evs: any[] = []; const runId = 'abort-me';
+  const p = agent.run({ runId, text: 'x', model: 'qwen3:8b', mode: 'chat' } as any, (e) => evs.push(e), async () => false);
+  setTimeout(() => agent.abort(runId), 300);
+  await p;
+  ok(evs.some((e) => e.type === 'done') && evs.some((e) => e.message?.aborted), 'interruption de la génération');
+  r = await runAgent({ model: 'inexistant:1b' });
+  ok(r.conv.messages.at(-1).error, `erreur claire pour modèle absent : « ${r.conv.messages.at(-1).error?.slice(0, 70)}… »`);
+
+  console.log('\n[Reverse engineering]');
+  fake.state.script = [{ content: '## FUN_00401000\nInitialise un buffer.' }];
+  const reEv: any[] = [];
+  await re.analyze({ id: 'j1', model: 'qwen2.5-coder:7b', task: 'explain', language: 'c', code: 'undefined4 FUN_00401000(int param_1){ return 0; }' }, (e) => reEv.push(e));
+  ok(reEv.at(-1).type === 'done' && /FUN_00401000/.test(reEv.at(-1).output), 'analyse de code décompilé');
+  const big = Array.from({ length: 60 }, (_, i) => `void FUN_00${4010 + i}000(int param_1)\n{\n${'  local_10 = param_1 + 0x10;\n'.repeat(12)}}\n`).join('\n');
+  fake.state.script = Array(10).fill({ content: 'analyse partielle' });
+  reEv.length = 0;
+  await re.analyze({ id: 'j2', model: 'qwen2.5-coder:7b', task: 'report', language: 'auto', code: big }, (e) => reEv.push(e));
+  const total = reEv.find((e) => e.type === 'progress')?.total;
+  ok(total > 2 && /Synthèse globale/.test(reEv.at(-1).output), `gros fichier découpé en ${total - 1} parties + synthèse`);
+
+  await mcp.stopAll();
+  srv.close();
+  console.log(`\n${pass} réussis, ${fail} échoués`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

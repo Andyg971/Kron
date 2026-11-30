@@ -1,0 +1,31 @@
+// Pont sécurisé entre l'interface et le processus principal : seules ces fonctions sont exposées.
+import { contextBridge, ipcRenderer } from 'electron';
+
+const invoke = (ch: string) => (...args: any[]) => ipcRenderer.invoke(ch, ...args);
+const on = (ch: string) => (cb: (payload: any) => void) => {
+  const l = (_e: any, p: any) => cb(p);
+  ipcRenderer.on(ch, l);
+  return () => { ipcRenderer.removeListener(ch, l); };
+};
+
+const api = {
+  settings: { get: invoke('settings:get'), save: invoke('settings:save') },
+  ollama: {
+    status: invoke('ollama:status'), models: invoke('ollama:models'), running: invoke('ollama:running'), psCli: invoke('ollama:ps-cli'),
+    delete: invoke('ollama:delete'), unload: invoke('ollama:unload'), warmup: invoke('ollama:warmup'), pull: invoke('ollama:pull'), pullCancel: invoke('ollama:pull-cancel'),
+    onPullProgress: on('ollama:pull-progress'),
+  },
+  mcp: { status: invoke('mcp:status'), tools: invoke('mcp:tools'), reconnect: invoke('mcp:reconnect'), log: invoke('mcp:log'), call: invoke('mcp:call'), onChanged: on('mcp:changed') },
+  agent: { run: invoke('agent:run'), abort: invoke('agent:abort'), onEvent: on('agent:event') },
+  confirm: { respond: invoke('confirm:respond'), onRequest: on('confirm:request'), onCancel: on('confirm:cancel') },
+  conv: { list: invoke('conv:list'), get: invoke('conv:get'), delete: invoke('conv:delete'), rename: invoke('conv:rename') },
+  journal: { list: invoke('journal:list'), undo: invoke('journal:undo'), openFolder: invoke('journal:open-folder') },
+  system: { stats: invoke('system:stats') },
+  fs: { list: invoke('fs:list'), read: invoke('fs:read'), reveal: invoke('fs:reveal') },
+  dialog: { folder: invoke('dialog:folder'), attach: invoke('dialog:attach'), save: invoke('dialog:save') },
+  re: { analyze: invoke('re:analyze'), cancel: invoke('re:cancel'), onEvent: on('re:event') },
+  app: { info: invoke('app:info') },
+};
+
+contextBridge.exposeInMainWorld('kron', api);
+export type KronApi = typeof api;

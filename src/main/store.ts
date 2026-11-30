@@ -1,0 +1,130 @@
+import { app } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import type { Conversation, ConversationSummary, Settings } from '../shared/types';
+
+export function dataDir(...p: string[]) {
+  const dir = path.join(app.getPath('userData'), ...p);
+  return dir;
+}
+
+function ensureDir(d: string) {
+  fs.mkdirSync(d, { recursive: true });
+  return d;
+}
+
+// Outils masqués par défaut : moins d'outils = prompt plus court = réponses plus rapides sur CPU.
+const DEFAULT_DISABLED = ['get_config', 'get_usage_stats', 'get_recent_tool_calls', 'list_searches', 'kill_process', 'write_pdf',
+  'read_multiple_files', 'stop_search', 'interact_with_process', 'list_sessions', 'list_processes'];
+
+export const DEFAULT_SETTINGS: Settings = {
+  ollamaUrl: 'http://127.0.0.1:11434',
+  defaultModel: 'qwen2.5-coder:7b',
+  accessMode: 'readonly',
+  allowedFolders: [path.join(os.homedir(), 'Documents'), path.join(os.homedir(), 'Desktop')],
+  confirmWrites: true,
+  autoApproveCommands: ['ollama ps', 'ollama list', 'git status', 'git diff', 'git log', 'dir', 'Get-ChildItem', 'Get-Location', 'node -v', 'npm -v', 'python --version'],
+  numCtx: 8192,
+  temperature: 0.4,
+  unloadOnSwitch: true,
+  keepAlive: '30m',
+  maxAgentSteps: 25,
+  mcpServers: [
+    { id: 'desktop-commander', name: 'Desktop Commander', enabled: true, kind: 'bundled-desktop-commander' },
+  ],
+  // Outils désactivés par défaut : peu utiles pour un modèle 7B et ils alourdissent le prompt.
+  disabledTools: [...DEFAULT_DISABLED],
+  settingsVersion: 2,
+  autoModel: true,
+  modeModels: { fast: 'qwen2.5:3b', chat: 'qwen2.5-coder:7b', code: 'qwen2.5-coder:7b', reason: 'qwen3:8b', reverse: 'deepseek-coder:6.7b' },
+};
+
+/** N'accepte qu'une URL Ollama locale : les fichiers ne doivent jamais partir vers un service externe. */
+export function sanitizeOllamaUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^\[|\]$/g, '');
+    if (!['localhost', '127.0.0.1', '::1'].includes(host)) return DEFAULT_SETTINGS.ollamaUrl;
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return DEFAULT_SETTINGS.ollamaUrl;
+    return `${u.protocol}//${u.host}`;
+  } catch {
+    return DEFAULT_SETTINGS.ollamaUrl;
+  }
+}
+
+let cached: Settings | null = null;
+
+export function loadSettings(): Settings {
+  if (cached) return cached;
+  const file = path.join(ensureDir(dataDir()), 'settings.json');
+  let s: Settings = { ...DEFAULT_SETTINGS };
+  try {
+    if (fs.existsSync(file)) {
+      const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+      s = { ...DEFAULT_SETTINGS, ...saved, modeModels: { ...DEFAULT_SETTINGS.modeModels, ...(saved.modeModels || {}) } };
+    }
+  } catch (e) {
+    console.error('settings.json illisible, valeurs par défaut utilisées', e);
+  }
+  s.ollamaUrl = sanitizeOllamaUrl(s.ollamaUrl);
+  // Migration v1 → v2 (version 1.1) : réglages orientés vitesse.
+  if ((s.settingsVersion || 1) < 2) {
+    s.disabledTools = Array.from(new Set([...(s.disabledTools || []), ...DEFAULT_DISABLED]));
+    if (s.keepAlive === '10m') s.keepAlive = '30m';
+    s.settingsVersion = 2;
+    try { fs.writeFileSync(file, JSON.stringify(s, null, 2)); } catch { /* ignore */ }
+  }
+  if (!s.mcpServers?.some((m) => m.kind === 'bundled-desktop-commander')) {
+    s.mcpServers = [...DEFAULT_SETTINGS.mcpServers, ...(s.mcpServers || [])];
+  }
+  cached = s;
+  return s;
+}
+
+export function saveSettings(patch: Partial<Settings>): Settings {
+  const s = { ...loadSettings(), ...patch };
+  s.ollamaUrl = sanitizeOllamaUrl(s.ollamaUrl);
+  s.allowedFolders = Array.from(new Set(s.allowedFolders.map((f) => path.resolve(f))));
+  s.numCtx = Math.max(2048, Math.min(131072, Math.round(s.numCtx || 8192)));
+  s.maxAgentSteps = Math.max(1, Math.min(100, Math.round(s.maxAgentSteps || 25)));
+  cached = s;
+  fs.writeFileSync(path.join(ensureDir(dataDir()), 'settings.json'), JSON.stringify(s, null, 2));
+  return s;
+}
+
+// ---------- Conversations ----------
+const convDir = () => ensureDir(dataDir('conversations'));
+const safeId = (id: string) => id.replace(/[^a-zA-Z0-9_-]/g, '');
+
+export function listConversations(): ConversationSummary[] {
+  const out: ConversationSummary[] = [];
+  for (const f of fs.readdirSync(convDir())) {
+    if (!f.endsWith('.json')) continue;
+    try {
+      const c: Conversation = JSON.parse(fs.readFileSync(path.join(convDir(), f), 'utf8'));
+      out.push({ id: c.id, title: c.title, mode: c.mode, model: c.model, updatedAt: c.updatedAt });
+    } catch { /* fichier corrompu ignoré */ }
+  }
+  return out.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export function getConversation(id: string): Conversation | null {
+  const f = path.join(convDir(), safeId(id) + '.json');
+  if (!fs.existsSync(f)) return null;
+  return JSON.parse(fs.readFileSync(f, 'utf8'));
+}
+
+export function saveConversation(c: Conversation) {
+  c.updatedAt = Date.now();
+  fs.writeFileSync(path.join(convDir(), safeId(c.id) + '.json'), JSON.stringify(c, null, 2));
+}
+
+export function deleteConversation(id: string) {
+  const f = path.join(convDir(), safeId(id) + '.json');
+  if (fs.existsSync(f)) fs.unlinkSync(f);
+}
+
+export function uid(prefix = '') {
+  return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}

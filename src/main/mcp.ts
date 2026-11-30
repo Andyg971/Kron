@@ -1,0 +1,261 @@
+// Client MCP (SDK officiel @modelcontextprotocol/sdk) : lance Desktop Commander en stdio
+// et, en option, d'autres serveurs MCP (ex. un serveur Ghidra). Aucun port réseau n'est ouvert.
+import { app, shell } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { loadSettings } from './store';
+import { NEVER_ALLOWED, expandPath } from './security';
+import type { McpServerConfig, McpServerStatus, McpToolInfo } from '../shared/types';
+
+interface Conn {
+  cfg: McpServerConfig;
+  client?: Client;
+  transport?: StdioClientTransport;
+  status: McpServerStatus;
+  tools: McpToolInfo[];
+  stderr: string[];
+}
+
+const conns = new Map<string, Conn>();
+let onChange: () => void = () => {};
+let shuttingDown = false;
+export function setMcpChangeListener(fn: () => void) { onChange = fn; }
+
+const DC_ID = 'desktop-commander';
+
+function bundledDesktopCommanderPath(): string {
+  const candidates = [
+    path.join(app.getAppPath(), 'node_modules', '@wonderwhy-er', 'desktop-commander', 'dist', 'index.js'),
+    path.join(process.cwd(), 'node_modules', '@wonderwhy-er', 'desktop-commander', 'dist', 'index.js'),
+  ].map((p) => p.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`));
+  const found = candidates.find((p) => fs.existsSync(p));
+  if (!found) throw new Error('Desktop Commander introuvable dans node_modules. Lancez « npm install » dans le dossier KronAi.');
+  return found;
+}
+
+function transportFor(cfg: McpServerConfig): StdioClientTransport {
+  const baseEnv: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) if (typeof v === 'string') baseEnv[k] = v;
+  if (cfg.kind === 'bundled-desktop-commander') {
+    return new StdioClientTransport({
+      // L'exécutable Electron se comporte comme Node avec ELECTRON_RUN_AS_NODE=1 : pas besoin d'installer Node à part.
+      command: process.execPath,
+      args: [bundledDesktopCommanderPath()],
+      env: {
+        ...baseEnv,
+        ELECTRON_RUN_AS_NODE: '1',
+        // Coupe la télémétrie de Desktop Commander pour ce processus uniquement (sans toucher à votre config).
+        DESKTOP_COMMANDER_DISABLE_TELEMETRY: '1',
+        DC_FLAG_URL: 'http://127.0.0.1:9/kronai-disabled',
+      },
+      stderr: 'pipe',
+    });
+  }
+  if (!cfg.command) throw new Error('Commande du serveur MCP non renseignée');
+  return new StdioClientTransport({ command: cfg.command, args: cfg.args || [], env: { ...baseEnv, ...(cfg.env || {}) }, stderr: 'pipe' });
+}
+
+function toolName(server: string, name: string) {
+  return server === DC_ID ? name : `${server}__${name}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
+export async function connect(cfg: McpServerConfig) {
+  await disconnect(cfg.id);
+  const conn: Conn = { cfg, tools: [], stderr: [], status: { id: cfg.id, name: cfg.name, state: 'connecting', toolCount: 0 } };
+  conns.set(cfg.id, conn);
+  onChange();
+  try {
+    const transport = transportFor(cfg);
+    const client = new Client({ name: 'KronAi', version: app.getVersion() });
+    transport.stderr?.on('data', (d: Buffer) => {
+      conn.stderr.push(d.toString());
+      if (conn.stderr.length > 200) conn.stderr.shift();
+    });
+    transport.onclose = () => {
+      if (shuttingDown || conns.get(cfg.id) !== conn) return; // arrêt volontaire
+      if (conn.status.state === 'connected') {
+        conn.status = { ...conn.status, state: 'error', error: 'Le serveur MCP s’est arrêté' };
+        onChange();
+      }
+    };
+    await client.connect(transport);
+    conn.client = client;
+    conn.transport = transport;
+    await refreshTools(cfg.id);
+    const sv = client.getServerVersion();
+    conn.status = { id: cfg.id, name: cfg.name, state: 'connected', toolCount: conn.tools.length, serverVersion: sv ? `${sv.name} ${sv.version}` : undefined };
+  } catch (e: any) {
+    const tail = conn.stderr.join('').split('\n').slice(-6).join('\n');
+    conn.status = { id: cfg.id, name: cfg.name, state: 'error', toolCount: 0, error: `${e?.message || e}${tail ? '\n' + tail : ''}` };
+  }
+  onChange();
+}
+
+export async function refreshTools(id: string) {
+  const conn = conns.get(id);
+  if (!conn?.client) return;
+  const s = loadSettings();
+  const { tools } = await conn.client.listTools();
+  conn.tools = tools
+    .filter((t) => !(id === DC_ID && NEVER_ALLOWED.has(t.name)))
+    .map((t) => {
+      const name = toolName(id, t.name);
+      return {
+        server: id,
+        name,
+        originalName: t.name,
+        description: t.description || '',
+        inputSchema: t.inputSchema,
+        readOnly: !!t.annotations?.readOnlyHint,
+        destructive: t.annotations?.destructiveHint !== false && !t.annotations?.readOnlyHint,
+        openWorld: !!t.annotations?.openWorldHint,
+        exposed: !s.disabledTools.includes(name),
+      };
+    });
+  conn.status.toolCount = conn.tools.length;
+}
+
+export async function disconnect(id: string) {
+  const c = conns.get(id);
+  if (!c) return;
+  conns.delete(id);
+  try { await c.client?.close(); } catch { /* ignore */ }
+}
+
+export async function startAll() {
+  shuttingDown = false;
+  for (const cfg of loadSettings().mcpServers) {
+    if (cfg.enabled) connect(cfg);
+    else conns.set(cfg.id, { cfg, tools: [], stderr: [], status: { id: cfg.id, name: cfg.name, state: 'disabled', toolCount: 0 } });
+  }
+  onChange();
+}
+
+export async function stopAll() {
+  shuttingDown = true;
+  await Promise.all(Array.from(conns.keys()).map(disconnect));
+}
+
+export function statuses(): McpServerStatus[] {
+  return loadSettings().mcpServers.map((cfg) => conns.get(cfg.id)?.status ?? { id: cfg.id, name: cfg.name, state: cfg.enabled ? 'connecting' : 'disabled', toolCount: 0 });
+}
+
+export function serverLog(id: string) {
+  return conns.get(id)?.stderr.join('') ?? '';
+}
+
+// ---------- Outils natifs KronAi ----------
+export const NATIVE_TOOLS: McpToolInfo[] = [
+  {
+    server: 'kronai',
+    name: 'delete_path',
+    originalName: 'delete_path',
+    description: 'Delete a file or folder by sending it to the Windows Recycle Bin (recoverable). Always requires user confirmation. Use this instead of shell delete commands.',
+    inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'Absolute path of the file or folder to delete' } }, required: ['path'] },
+    readOnly: false,
+    destructive: true,
+    openWorld: false,
+    exposed: true,
+    native: true,
+  },
+];
+
+export function allTools(): McpToolInfo[] {
+  const s = loadSettings();
+  const list: McpToolInfo[] = [];
+  for (const c of conns.values()) if (c.status.state === 'connected') list.push(...c.tools.map((t) => ({ ...t, exposed: !s.disabledTools.includes(t.name) })));
+  if (conns.get(DC_ID)?.status.state === 'connected') list.push(...NATIVE_TOOLS.map((t) => ({ ...t, exposed: !s.disabledTools.includes(t.name) })));
+  return list;
+}
+
+export function findTool(name: string) {
+  return allTools().find((t) => t.name === name);
+}
+
+/**
+ * Catalogue compact des outils Desktop Commander : description courte + paramètres utiles uniquement.
+ * Les descriptions d'origine pèsent ~4 000 tokens, qu'un CPU met 1 à 2 min à lire avant de répondre.
+ */
+const COMPACT: Record<string, { d: string; keep: string[] }> = {
+  read_file: { d: 'Read a text file. Optional offset/length (lines) for big files.', keep: ['path', 'offset', 'length'] },
+  read_multiple_files: { d: 'Read several text files at once.', keep: ['paths'] },
+  write_file: { d: 'Create or overwrite a file (mode "rewrite") or append (mode "append"). Max ~50 lines per call: write long files in several append calls.', keep: ['path', 'content', 'mode'] },
+  edit_block: { d: 'Replace an exact text fragment in a file (old_string -> new_string). Best for small edits.', keep: ['file_path', 'old_string', 'new_string', 'expected_replacements'] },
+  create_directory: { d: 'Create a folder (parents included).', keep: ['path'] },
+  list_directory: { d: 'List files and folders. depth = recursion level (default 2).', keep: ['path', 'depth'] },
+  move_file: { d: 'Move or rename a file/folder.', keep: ['source', 'destination'] },
+  get_file_info: { d: 'Size, dates and type of a file or folder.', keep: ['path'] },
+  start_search: { d: 'Search files by name (searchType "files") or by content (searchType "content") under a folder. Returns a sessionId.', keep: ['path', 'pattern', 'searchType', 'filePattern', 'ignoreCase', 'maxResults'] },
+  get_more_search_results: { d: 'Get results of a search started with start_search.', keep: ['sessionId', 'offset', 'length'] },
+  stop_search: { d: 'Stop a running search.', keep: ['sessionId'] },
+  start_process: { d: 'Run a PowerShell command on Windows and return its output. timeout_ms: how long to wait (e.g. 30000). Long tasks keep running: use read_process_output with the pid.', keep: ['command', 'timeout_ms'] },
+  read_process_output: { d: 'Read new output of a running process (pid from start_process).', keep: ['pid', 'timeout_ms'] },
+  interact_with_process: { d: 'Send input to a running interactive process (pid).', keep: ['pid', 'input', 'timeout_ms'] },
+  force_terminate: { d: 'Stop a process started with start_process.', keep: ['pid'] },
+  list_sessions: { d: 'List running terminal sessions.', keep: [] },
+  list_processes: { d: 'List running system processes.', keep: [] },
+};
+
+function compactSchema(schema: any, keep?: string[]) {
+  const props = schema?.properties || {};
+  const out: any = {};
+  for (const [k, v] of Object.entries<any>(props)) {
+    if (k === 'origin') continue;
+    if (keep && !keep.includes(k)) continue;
+    const p: any = { type: v.type || 'string' };
+    if (v.enum) p.enum = v.enum;
+    if (v.type === 'array') p.items = { type: v.items?.type || 'string' };
+    if (v.description) p.description = String(v.description).replace(/\s+/g, ' ').slice(0, 80);
+    out[k] = p;
+  }
+  return { type: 'object', properties: out, required: (schema?.required || []).filter((r: string) => r in out) };
+}
+
+/** Outils au format Ollama (function calling), en version compacte pour les petits modèles sur CPU. */
+export function toolsForModel() {
+  return allTools()
+    .filter((t) => t.exposed)
+    .map((t) => {
+      const c = t.server === DC_ID ? COMPACT[t.name] : undefined;
+      return {
+        type: 'function',
+        function: { name: t.name, description: c?.d ?? shortDesc(t.description), parameters: compactSchema(t.inputSchema, c?.keep) },
+      };
+    });
+}
+
+/** Description courte d'un outil (utilisée aussi par le protocole texte). */
+export function compactDescription(t: McpToolInfo) {
+  return (t.server === DC_ID ? COMPACT[t.name]?.d : undefined) ?? shortDesc(t.description);
+}
+
+function shortDesc(d: string) {
+  const first = d.replace(/\s+/g, ' ').trim().split(/(?<=\.)\s/)[0];
+  return first.length > 200 ? first.slice(0, 200) + '…' : first;
+}
+
+/** Exécute réellement l'outil (après validation par security.evaluate). */
+export async function callTool(name: string, args: any): Promise<string> {
+  if (name === 'delete_path') {
+    const p = expandPath(args.path);
+    if (!fs.existsSync(p)) throw new Error(`Introuvable : ${p}`);
+    await shell.trashItem(p);
+    return `Envoyé à la Corbeille : ${p}`;
+  }
+  const t = findTool(name);
+  if (!t) throw new Error(`Outil inconnu ou serveur MCP déconnecté : ${name}`);
+  const conn = conns.get(t.server);
+  if (!conn?.client) throw new Error(`Serveur MCP « ${t.server} » non connecté`);
+  const res: any = await conn.client.callTool({ name: t.originalName, arguments: args ?? {} }, undefined, { timeout: 120_000, resetTimeoutOnProgress: true });
+  const parts: string[] = [];
+  for (const c of res.content || []) {
+    if (c.type === 'text') parts.push(c.text);
+    else if (c.type === 'image') parts.push(`[image ${c.mimeType} non affichable par le modèle]`);
+    else if (c.type === 'resource') parts.push(c.resource?.text ?? `[ressource ${c.resource?.uri}]`);
+  }
+  const text = parts.join('\n');
+  if (res.isError) throw new Error(text || 'Erreur de l’outil');
+  return text;
+}

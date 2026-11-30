@@ -1,0 +1,178 @@
+import { app, BrowserWindow, dialog, ipcMain, shell, Menu } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import * as ollama from './ollama';
+import * as mcp from './mcp';
+import * as agent from './agent';
+import * as re from './re';
+import * as sys from './system';
+import * as fsx from './fsx';
+import { readJournal, undo } from './journal';
+import { loadSettings, saveSettings, listConversations, getConversation, deleteConversation, saveConversation } from './store';
+import type { ConfirmRequest, Settings } from '../shared/types';
+
+let win: BrowserWindow | null = null;
+let quitting = false;
+/** N'envoie à l'interface que si la fenêtre existe encore (évite « Object has been destroyed » à la fermeture). */
+const send = (ch: string, payload: any) => {
+  if (quitting || !win || win.isDestroyed() || win.webContents.isDestroyed()) return;
+  try { win.webContents.send(ch, payload); } catch { /* fenêtre en cours de fermeture */ }
+};
+
+// ---------- Confirmations utilisateur ----------
+const pendingConfirms = new Map<string, (ok: boolean) => void>();
+function confirm(req: ConfirmRequest, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve(false);
+    pendingConfirms.set(req.id, resolve);
+    signal.addEventListener('abort', () => { if (pendingConfirms.delete(req.id)) { send('confirm:cancel', req.id); resolve(false); } }, { once: true });
+    send('confirm:request', req);
+    if (win && !win.isDestroyed()) win.flashFrame(true);
+  });
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1000,
+    minHeight: 640,
+    backgroundColor: '#0d0f14',
+    title: 'KronAi',
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+    },
+  });
+  Menu.setApplicationMenu(null);
+  win.on('closed', () => { win = null; });
+  // Les liens externes s'ouvrent dans le navigateur, jamais dans l'app.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (!url.startsWith(process.env.KRONAI_DEV_URL || 'file://')) e.preventDefault();
+  });
+  win.webContents.on('before-input-event', (_e, input) => {
+    if (input.type === 'keyDown' && input.key === 'F12') win?.webContents.toggleDevTools();
+  });
+  if (process.env.KRONAI_DEV_URL) win.loadURL(process.env.KRONAI_DEV_URL);
+  else win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+}
+
+function h(channel: string, fn: (...args: any[]) => any) {
+  ipcMain.handle(channel, async (_e, ...args) => fn(...args));
+}
+
+function registerIpc() {
+  // Paramètres
+  h('settings:get', () => loadSettings());
+  h('settings:save', async (patch: Partial<Settings>) => {
+    const before = loadSettings();
+    const s = saveSettings(patch);
+    if (patch.mcpServers && JSON.stringify(before.mcpServers) !== JSON.stringify(s.mcpServers)) {
+      await mcp.stopAll();
+      mcp.startAll();
+    }
+    if (patch.disabledTools) send('mcp:changed', null);
+    return s;
+  });
+
+  // Ollama
+  h('ollama:status', () => ollama.status());
+  h('ollama:models', () => ollama.listModels());
+  h('ollama:running', () => ollama.running());
+  h('ollama:ps-cli', () => ollama.ollamaPsCli());
+  h('ollama:delete', (model: string) => ollama.deleteModel(model));
+  h('ollama:warmup', (model: string) => agent.warmup(model));
+  h('ollama:unload', (model: string) => ollama.unload(model));
+  h('ollama:pull', (model: string) => { ollama.pull(model, (p) => send('ollama:pull-progress', p)); return true; });
+  h('ollama:pull-cancel', (model: string) => ollama.cancelPull(model));
+
+  // MCP
+  h('mcp:status', () => mcp.statuses());
+  h('mcp:tools', () => mcp.allTools());
+  h('mcp:reconnect', async (id: string) => {
+    const cfg = loadSettings().mcpServers.find((s) => s.id === id);
+    if (cfg) await mcp.connect(cfg);
+    return mcp.statuses();
+  });
+  h('mcp:log', (id: string) => mcp.serverLog(id));
+  h('mcp:call', (name: string, args: any) => agent.manualCall(name, args, confirm));
+
+  // Agent / conversations
+  h('agent:run', (input: agent.RunInput) => { agent.run(input, (e) => send('agent:event', e), confirm); return true; });
+  h('agent:abort', (runId: string) => agent.abort(runId));
+  h('confirm:respond', (id: string, ok: boolean) => { const r = pendingConfirms.get(id); pendingConfirms.delete(id); r?.(ok); });
+  h('conv:list', () => listConversations());
+  h('conv:get', (id: string) => getConversation(id));
+  h('conv:delete', (id: string) => deleteConversation(id));
+  h('conv:rename', (id: string, title: string) => { const c = getConversation(id); if (c) { c.title = title; saveConversation(c); } });
+
+  // Journal
+  h('journal:list', () => readJournal());
+  h('journal:undo', (id: string) => undo(id));
+  h('journal:open-folder', () => shell.openPath(path.join(app.getPath('userData'), 'logs')));
+
+  // Système
+  h('system:stats', () => sys.stats());
+
+  // Fichiers
+  h('fs:list', (p: string) => fsx.listDir(p));
+  h('fs:read', (p: string) => fsx.readText(p, 300_000));
+  h('fs:reveal', (p: string) => shell.showItemInFolder(p));
+  h('dialog:folder', async () => {
+    const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory'] });
+    return r.canceled ? null : r.filePaths[0];
+  });
+  h('dialog:attach', async () => {
+    const r = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'] });
+    if (r.canceled) return [];
+    return r.filePaths.map((p) => {
+      const t = fsx.readText(p, 150_000, false);
+      if (t.binary) return { name: path.basename(p), path: p, text: '', error: 'Fichier binaire : exportez le code décompilé depuis Ghidra (texte) ou utilisez le module Reverse Engineering.' };
+      return { name: path.basename(p), path: p, text: t.text + (t.truncated ? '\n…[fichier tronqué]' : '') };
+    });
+  });
+  h('dialog:save', async (defaultName: string, content: string) => {
+    const r = await dialog.showSaveDialog(win!, { defaultPath: path.join(app.getPath('documents'), defaultName), filters: [{ name: 'Markdown', extensions: ['md'] }, { name: 'Texte', extensions: ['txt'] }] });
+    if (r.canceled || !r.filePath) return null;
+    fs.writeFileSync(r.filePath, content, 'utf8');
+    return r.filePath;
+  });
+
+  // Reverse engineering
+  h('re:analyze', (job) => { re.analyze(job, (e) => send('re:event', e)); return true; });
+  h('re:cancel', (id: string) => re.cancel(id));
+
+  h('app:info', () => ({ version: app.getVersion(), userData: app.getPath('userData'), platform: process.platform }));
+}
+
+const lock = app.requestSingleInstanceLock();
+if (!lock) app.quit();
+else {
+  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  app.whenReady().then(() => {
+    registerIpc();
+    mcp.setMcpChangeListener(() => send('mcp:changed', mcp.statuses()));
+    createWindow();
+    mcp.startAll();
+  });
+  app.on('window-all-closed', () => app.quit());
+  // Arrêt propre des serveurs MCP avant de quitter.
+  let cleaned = false;
+  app.on('before-quit', (e) => {
+    quitting = true;
+    if (cleaned) return;
+    e.preventDefault();
+    cleaned = true;
+    const done = () => app.quit();
+    Promise.race([mcp.stopAll(), new Promise((r) => setTimeout(r, 3000))]).finally(done);
+  });
+}

@@ -1,0 +1,209 @@
+// Types partagés entre le processus principal (Node/Electron) et l'interface React.
+
+export type AccessMode = 'readonly' | 'modify';
+export type ChatMode = 'fast' | 'chat' | 'code' | 'reason';
+
+export interface McpServerConfig {
+  id: string;            // identifiant court, ex. "desktop-commander", "ghidra"
+  name: string;
+  enabled: boolean;
+  /** "bundled" = Desktop Commander embarqué dans KronAi ; "custom" = commande personnalisée */
+  kind: 'bundled-desktop-commander' | 'custom';
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+}
+
+export interface Settings {
+  ollamaUrl: string;                 // forcé sur localhost
+  defaultModel: string;
+  accessMode: AccessMode;
+  allowedFolders: string[];
+  confirmWrites: boolean;            // confirmer chaque écriture/modification de fichier
+  autoApproveCommands: string[];     // préfixes de commandes autorisées sans confirmation
+  numCtx: number;
+  temperature: number;
+  unloadOnSwitch: boolean;           // décharger l'ancien modèle quand on change
+  keepAlive: string;
+  maxAgentSteps: number;
+  mcpServers: McpServerConfig[];
+  disabledTools: string[];           // outils MCP non exposés au modèle
+  settingsVersion?: number;
+  /** choisir automatiquement le modèle selon le mode */
+  autoModel: boolean;
+  modeModels: { fast: string; chat: string; code: string; reason: string; reverse: string };
+}
+
+export type ModelRole = keyof Settings['modeModels'];
+
+export interface OllamaModel {
+  name: string;
+  size: number;
+  modifiedAt: string;
+  family?: string;
+  parameterSize?: string;
+  quantization?: string;
+  loaded: boolean;
+  sizeVram?: number;
+  capabilities?: string[];
+}
+
+export interface OllamaRunning {
+  name: string;
+  size: number;
+  sizeVram: number;
+  expiresAt?: string;
+  processor: string; // "100% GPU", "100% CPU", "48%/52% CPU/GPU"
+}
+
+export interface OllamaStatus {
+  connected: boolean;
+  version?: string;
+  error?: string;
+}
+
+export interface McpToolInfo {
+  server: string;
+  name: string;        // nom exposé au modèle
+  originalName: string;
+  description: string;
+  inputSchema: any;
+  readOnly: boolean;
+  destructive: boolean;
+  openWorld: boolean;
+  exposed: boolean;
+  native?: boolean;    // outil interne KronAi
+}
+
+export interface McpServerStatus {
+  id: string;
+  name: string;
+  state: 'disabled' | 'connecting' | 'connected' | 'error';
+  error?: string;
+  toolCount: number;
+  serverVersion?: string;
+}
+
+export interface ToolCallRecord {
+  id: string;
+  name: string;
+  args: any;
+  status: 'pending' | 'awaiting-confirmation' | 'running' | 'done' | 'error' | 'denied' | 'blocked';
+  result?: string;
+  error?: string;
+  journalId?: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string;
+  thinking?: string;
+  model?: string;
+  toolCalls?: ToolCallRecord[];
+  toolName?: string;      // pour role=tool
+  attachments?: { name: string; path: string; chars: number }[];
+  /** contenu des pièces jointes envoyé au modèle (non affiché en entier) */
+  attachmentText?: string;
+  createdAt: number;
+  stats?: { evalCount?: number; evalDurationMs?: number; tokensPerSec?: number };
+  aborted?: boolean;
+  error?: string;
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  mode: ChatMode;
+  model: string;
+  projectFolder?: string;
+  messages: ChatMessage[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  mode: ChatMode;
+  model: string;
+  updatedAt: number;
+}
+
+export type RiskLevel = 'safe' | 'write' | 'destructive' | 'admin' | 'irreversible';
+
+export interface ConfirmRequest {
+  id: string;
+  runId: string;
+  tool: string;
+  args: any;
+  risk: RiskLevel;
+  reasons: string[];
+  /** fichiers concernés */
+  files: string[];
+  /** aperçu (diff ou contenu) */
+  preview?: string;
+}
+
+export interface JournalEntry {
+  id: string;
+  ts: number;
+  tool: string;
+  args: any;
+  outcome: 'ok' | 'error' | 'denied' | 'blocked';
+  detail?: string;
+  model?: string;
+  conversationId?: string;
+  undo?: { kind: 'restore-file' | 'delete-created' | 'move-back' | 'trash'; files: string[]; backupDir?: string; done?: boolean; from?: string; to?: string };
+}
+
+export type AgentEvent =
+  | { type: 'token'; runId: string; messageId: string; content: string }
+  | { type: 'thinking'; runId: string; messageId: string; content: string }
+  | { type: 'message'; runId: string; message: ChatMessage }
+  | { type: 'message-update'; runId: string; message: ChatMessage }
+  | { type: 'tool-update'; runId: string; messageId: string; call: ToolCallRecord }
+  | { type: 'done'; runId: string; conversation: Conversation }
+  | { type: 'error'; runId: string; error: string };
+
+export interface SystemStats {
+  cpu: { load: number | null; model: string; cores: number; threads: number };
+  mem: { total: number; available: number; used: number };
+  gpu: { name: string; utilization: number | null; sharedUsed: number | null; dedicatedUsed: number | null; source: string }[];
+  ollama: { connected: boolean; running: OllamaRunning[] };
+  ts: number;
+}
+
+export interface PullProgress {
+  model: string;
+  status: string;
+  completed?: number;
+  total?: number;
+  done?: boolean;
+  error?: string;
+}
+
+export interface FsEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  size?: number;
+  mtime?: number;
+}
+
+export interface ReJob {
+  id: string;
+  model: string;
+  task: 'explain' | 'structures' | 'bugs' | 'reconstruct' | 'report' | 'custom';
+  language: 'auto' | 'c' | 'cpp' | 'asm';
+  code: string;
+  fileName?: string;
+  customPrompt?: string;
+}
+
+export type ReEvent =
+  | { type: 'progress'; jobId: string; step: string; index: number; total: number }
+  | { type: 'token'; jobId: string; content: string }
+  | { type: 'section'; jobId: string; title: string }
+  | { type: 'done'; jobId: string; output: string }
+  | { type: 'error'; jobId: string; error: string };
