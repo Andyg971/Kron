@@ -172,7 +172,7 @@ export function ReversePage() {
           <div className="notice warn" style={{ marginBottom: 10 }}>
             KronAi n’a pas trouvé Ghidra. Installez-le (archive officielle de la NSA, à décompresser où vous voulez) puis indiquez son dossier
             dans <b>Paramètres → Ghidra</b> — celui qui contient <code className="mono">support/analyzeHeadless</code>.
-            Ghidra a besoin d’un <b>JDK 21 ou plus récent</b>.
+            Ghidra a besoin d’un <b>JDK récent</b> (la version exacte dépend de celle de Ghidra : JDK 25 pour Ghidra 12).
             {gh.java === null && <> Java n’est pas détecté sur cet ordinateur.</>}
             <div className="row" style={{ marginTop: 8 }}>
               <button className="btn sm" onClick={() => go('settings')}>⚙️ Ouvrir les paramètres</button>

@@ -107,7 +107,7 @@ Sur Windows, vous pouvez aussi double-cliquer sur **`Lancer KronAi.cmd`** ; sur 
 
 KronAi ne réimplémente pas Ghidra : il appelle **`support/analyzeHeadless`**, l'analyseur en ligne de commande officiel fourni avec Ghidra, avec un script d'export écrit par KronAi. Rien d'inventé, rien de réseau.
 
-**Mise en place** — installez [Ghidra](https://github.com/NationalSecurityAgency/ghidra/releases) (une archive à décompresser) et un **JDK 21 ou plus récent**. KronAi cherche l'installation tout seul dans les emplacements habituels ; sinon, indiquez le dossier dans *Paramètres → Ghidra* (celui qui contient `support/analyzeHeadless`).
+**Mise en place** — installez [Ghidra](https://github.com/NationalSecurityAgency/ghidra/releases) (une archive à décompresser) et le **JDK** qu'il demande (JDK 25 pour Ghidra 12 : `brew install openjdk@25` sur macOS). KronAi lit la version exigée dans la documentation de Ghidra et choisit tout seul le bon JDK parmi ceux installés. KronAi cherche l'installation tout seul dans les emplacements habituels ; sinon, indiquez le dossier dans *Paramètres → Ghidra* (celui qui contient `support/analyzeHeadless`).
 
 **Utilisation** — dans *Reverse Engineering* : **Choisir un binaire…** puis **Décompiler**. KronAi lance l'analyse (1 à 10 minutes selon la taille), affiche la progression, puis vous donne :
 

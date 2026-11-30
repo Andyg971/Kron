@@ -136,13 +136,13 @@ export function SettingsPage() {
         <h3>🧩 Ghidra (reverse engineering)</h3>
         <div className="small muted" style={{ marginBottom: 10 }}>
           KronAi décompile les binaires avec <span className="mono">support/analyzeHeadless</span>, l’outil en ligne de commande fourni avec Ghidra.
-          Laissez le champ vide pour une détection automatique. Ghidra a besoin d’un <b>JDK 21 ou plus récent</b>.
+          Laissez le champ vide pour une détection automatique. Ghidra a besoin d’un <b>JDK récent</b> (JDK 25 pour Ghidra 12).
         </div>
         <div className="row" style={{ marginBottom: 8 }}>
           {gh?.found
             ? <span className="tag ok">Ghidra {gh.version || ''} détecté</span>
             : <span className="tag err">Introuvable</span>}
-          {gh?.java ? <span className="tag">Java {gh.java}</span> : <span className="tag warn">Java non détecté</span>}
+          {gh?.java ? <span className={gh.javaOk === false ? 'tag warn' : 'tag'} title={gh.javaOk === false ? `Ghidra demande Java ${gh.javaRequired} ou plus` : undefined}>Java {gh.java}{gh.javaOk === false ? ` — trop ancien (${gh.javaRequired}+ requis)` : ''}</span> : <span className="tag warn">Java non détecté</span>}
           {gh?.dir && <span className="small muted mono" style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{gh.dir}</span>}
         </div>
         <div className="row wrap">

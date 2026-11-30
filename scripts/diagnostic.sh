@@ -55,7 +55,7 @@ if command -v java >/dev/null 2>&1; then
   jv=$(java -version 2>&1 | grep -i version | head -1)
   ok "Java : $jv"
 else
-  warn "Java introuvable — Ghidra a besoin d'un JDK 21 ou plus récent (facultatif si vous n'utilisez pas Ghidra)"
+  warn "Java introuvable — Ghidra a besoin d'un JDK récent (JDK 25 pour Ghidra 12) (facultatif si vous n'utilisez pas Ghidra)"
 fi
 found=''
 for d in "$GHIDRA_INSTALL_DIR" /Applications/ghidra* "$HOME"/ghidra* /opt/ghidra* "$HOME"/Desktop/ghidra* "$HOME"/Desktop/Pentest/ghidra*; do

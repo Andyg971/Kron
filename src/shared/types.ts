@@ -227,6 +227,8 @@ export interface GhidraStatus {
   java?: string | null;
   /** JAVA_HOME à transmettre à Ghidra quand le JDK n'est pas dans le PATH */
   javaHome?: string;
+  javaRequired?: number;   // version minimale annoncée par la documentation de Ghidra
+  javaOk?: boolean;        // le Java détecté suffit-il ?
   error?: string;
   /** emplacements examinés (affichés pour aider au diagnostic) */
   searched: string[];

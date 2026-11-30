@@ -261,13 +261,21 @@ export async function detect(force = false): Promise<GhidraStatus> {
     dir = findInTree(roots);
   }
 
-  const { version: java, home: javaHome } = await findJava();
+  const javaRequired = dir ? requiredJava(dir) : undefined;
+  const { version: java, home: javaHome, ok: javaOk } = await findJava(javaRequired);
   if (!dir) {
     cachedStatus = { found: false, searched, java, javaHome, error: 'Installation de Ghidra introuvable.' };
     return cachedStatus;
   }
-  cachedStatus = { found: true, dir, headless: headlessPath(dir), version: readVersion(dir), java, javaHome, searched };
+  cachedStatus = { found: true, dir, headless: headlessPath(dir), version: readVersion(dir), java, javaHome, javaRequired, javaOk, searched };
   return cachedStatus;
+}
+
+/** Explication précise quand Java manque ou est trop ancien pour cette version de Ghidra. */
+export function javaHint(g: GhidraStatus): string {
+  const need = g.javaRequired || 21;
+  return `\n\nGhidra${g.version ? ' ' + g.version : ''} a besoin d’un JDK ${need} ou plus récent${g.java ? ` (Java ${g.java} détecté)` : ' — aucun Java détecté sur cet ordinateur'}.`
+    + (process.platform === 'darwin' ? `\nSur macOS : brew install openjdk@${need}` : process.platform === 'win32' ? `\nSous Windows : winget install EclipseAdoptium.Temurin.${need}.JDK` : '');
 }
 
 /** Dernier résultat de détection, sans relancer la recherche (utilisé pour exposer ou non les outils à l'IA). */
@@ -318,21 +326,46 @@ function javaHomes(): string[] {
   return out.sort().reverse();
 }
 
-/** Version de Java et, si elle a été trouvée hors du PATH, le JAVA_HOME à transmettre à Ghidra. */
-async function findJava(): Promise<{ version: string | null; home?: string }> {
+const javaMajor = (v: string | null | undefined): number => {
+  const m = /^(\d+)(?:\.(\d+))?/.exec(v || '');
+  if (!m) return 0;
+  return m[1] === '1' ? Number(m[2] || 0) : Number(m[1]); // « 1.8.0 » = Java 8
+};
+
+/** Version minimale de Java annoncée par la documentation de Ghidra (ex. « Java 25 64-bit Runtime… »). */
+function requiredJava(dir: string): number | undefined {
+  try {
+    const doc = fs.readFileSync(path.join(dir, 'docs', 'GettingStarted.md'), 'utf8');
+    const m = /Java\s+(\d+)\s+64-bit/i.exec(doc);
+    if (m) return Number(m[1]);
+  } catch { /* documentation absente */ }
+  return undefined;
+}
+
+/**
+ * Choisit le Java à utiliser : le plus récent qui satisfait Ghidra (JAVA_HOME, PATH, puis dossiers habituels).
+ * Si aucun ne convient, on renvoie le plus récent trouvé pour afficher un message précis.
+ */
+async function findJava(required?: number): Promise<{ version: string | null; home?: string; ok: boolean }> {
+  const found: { version: string; home?: string }[] = [];
   if (process.env.JAVA_HOME) {
     const v = await javaVersion(path.join(process.env.JAVA_HOME, 'bin', 'java'));
-    if (v) return { version: v, home: process.env.JAVA_HOME };
+    if (v) found.push({ version: v, home: process.env.JAVA_HOME });
   }
   const onPath = await javaVersion('java');
-  if (onPath) return { version: onPath };
+  if (onPath) found.push({ version: onPath });
   for (const h of javaHomes()) {
     const bin = path.join(h, 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
     if (!fs.existsSync(bin)) continue;
     const v = await javaVersion(bin);
-    if (v) return { version: v, home: h };
+    if (v) found.push({ version: v, home: h });
   }
-  return { version: null };
+  if (!found.length) return { version: null, ok: false };
+  const need = required ?? 0;
+  const good = found.filter((f) => javaMajor(f.version) >= need).sort((a, b) => javaMajor(b.version) - javaMajor(a.version));
+  // À version égale, on garde l'ordre de découverte (JAVA_HOME, puis PATH).
+  const pick = good.length ? good.reduce((best, f) => (javaMajor(f.version) > javaMajor(best.version) ? f : best), good[0]) : found.sort((a, b) => javaMajor(b.version) - javaMajor(a.version))[0];
+  return { version: pick.version, home: pick.home, ok: good.length > 0 };
 }
 
 // ---------- Analyse d'un binaire ----------
@@ -415,6 +448,8 @@ export async function analyze(opts: AnalyzeOptions, emit: (e: GhidraEvent) => vo
   const g = await detect();
   if (!g.found || !g.headless) throw new Error('Ghidra est introuvable. Indiquez son dossier d’installation dans Paramètres → Ghidra.');
 
+  if (g.java && g.javaOk === false) throw new Error(`Java ${g.java} est trop ancien pour cette version de Ghidra.${javaHint(g)}`);
+
   const work = fs.mkdtempSync(path.join(app.getPath('temp'), 'kronai-ghidra-'));
   const scriptDir = path.join(work, 'scripts');
   fs.mkdirSync(scriptDir, { recursive: true });
@@ -493,10 +528,7 @@ export async function analyze(opts: AnalyzeOptions, emit: (e: GhidraEvent) => vo
       const log = tail.join('\n');
       if (killed) return reject(new Error(`Ghidra arrêté : ${killed}.`));
       if (!fs.existsSync(outFile)) {
-        const hint = /Unable to locate|JAVA_HOME|JDK|java version|jdk/i.test(log) || !g.java
-          ? `\n\nGhidra a besoin d’un JDK 21 ou plus récent${g.java ? ` (Java ${g.java} détecté)` : ' — aucun Java détecté sur cet ordinateur'}.`
-            + (process.platform === 'darwin' ? '\nSur macOS : brew install --cask temurin@21' : '')
-          : '';
+        const hint = /Unable to locate|JAVA_HOME|JDK|java version|jdk/i.test(log) || !g.java || g.javaOk === false ? javaHint(g) : '';
         return reject(new Error(`Ghidra n’a rien exporté (code ${code}).${hint}\n\nDernières lignes :\n${log.slice(-1500)}`));
       }
       resolve(fs.readFileSync(outFile, 'utf8'));

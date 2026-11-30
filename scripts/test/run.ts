@@ -239,6 +239,21 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(ghidra.findInTree([path.join(T, 'Bureau')]) === DEEP, 'Ghidra trouvé dans un sous-dossier de projet (3 niveaux)');
   ok(ghidra.findInTree([path.join(T, 'vide-inexistant')]) === null, 'aucune fausse détection dans un dossier absent');
 
+  // La version de Java exigée est lue dans la documentation de Ghidra (JDK 25 pour Ghidra 12, par exemple).
+  fs.mkdirSync(path.join(GH, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(GH, 'docs', 'GettingStarted.md'), '* Java 999 64-bit Runtime and Development Kit (JDK)\n');
+  ghidra.invalidate();
+  const needy = await ghidra.detect();
+  ok(needy.javaRequired === 999, 'version de Java exigée lue dans la documentation de Ghidra');
+  ok(needy.java === null || needy.javaOk === false, 'un Java trop ancien est signalé comme tel');
+  ok(/JDK 999/.test(ghidra.javaHint(needy)), 'message précis : version de JDK à installer');
+  fs.writeFileSync(path.join(GH, 'docs', 'GettingStarted.md'), '* Java 8 64-bit Runtime and Development Kit (JDK)\n');
+  ghidra.invalidate();
+  const easy = await ghidra.detect();
+  ok(easy.javaRequired === 8 && (easy.java === null || easy.javaOk === true), 'un Java suffisant est accepté');
+  fs.rmSync(path.join(GH, 'docs'), { recursive: true, force: true });
+  ghidra.invalidate();
+
   const bin = path.join(ALLOWED, 'demo.exe');
   fs.writeFileSync(bin, Buffer.from('MZ\x90\x00binaire de test'));
   ok(evaluate('ghidra_decompile', { path: bin }, loadSettings()).needsConfirm === false, 'analyse Ghidra = lecture seule, sans confirmation');

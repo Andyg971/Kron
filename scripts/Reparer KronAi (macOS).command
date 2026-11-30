@@ -72,10 +72,15 @@ ok "Version : $VERSION"
 # ---------- 3. Dépendances (corrige l'erreur MCP) ----------
 step "Réinstallation propre des dépendances"
 printf "  Suppression de node_modules…\n"
-rm -rf "$DIR/node_modules" "$DIR/package-lock.json"
+rm -rf "$DIR/node_modules"
 printf "  npm install (2 à 5 minutes la première fois)…\n"
 if (cd "$DIR" && npm install --no-audit --no-fund); then
   ok "Dépendances installées"
+  # Le binaire d'Electron est téléchargé à part ; s'il manque, « npm start » échoue.
+  if [ ! -d "$DIR/node_modules/electron/dist" ]; then
+    printf "  Téléchargement d'Electron…\n"
+    (cd "$DIR" && node node_modules/electron/install.js) && ok "Electron prêt" || err "Téléchargement d'Electron échoué (réseau ?)"
+  fi
 else
   err "npm install a échoué — lisez les lignes ci-dessus (réseau ? espace disque ?)"
   fin 1
@@ -110,26 +115,6 @@ if grep -qiE "Cannot find|ERR_MODULE_NOT_FOUND|Error" "$LOG"; then
   warn "Rapport complet : $LOG (envoyez-le-moi)"
 else
   ok "Desktop Commander démarre correctement"
-fi
-
-# ---------- 4. Java (nécessaire à Ghidra) ----------
-step "Java (nécessaire à Ghidra)"
-JAVA_OK=""
-if command -v java >/dev/null 2>&1 && java -version >/dev/null 2>&1; then
-  JAVA_OK="$(java -version 2>&1 | grep -i version | head -1)"
-elif /usr/libexec/java_home -v 21 >/dev/null 2>&1; then
-  JAVA_OK="JDK $( /usr/libexec/java_home -v 21 )"
-fi
-for H in /opt/homebrew/opt/openjdk@21 /opt/homebrew/opt/openjdk /usr/local/opt/openjdk@21; do
-  [ -z "$JAVA_OK" ] && [ -x "$H/bin/java" ] && JAVA_OK="$("$H/bin/java" -version 2>&1 | grep -i version | head -1)"
-done
-if [ -n "$JAVA_OK" ]; then
-  ok "Java détecté : $JAVA_OK"
-elif [ -n "$BREW" ]; then
-  warn "Aucun JDK — installation d'OpenJDK 21 (sans mot de passe administrateur)…"
-  if "$BREW" install openjdk@21; then ok "OpenJDK 21 installé"; else err "Échec : installez un JDK 21 depuis https://adoptium.net"; fi
-else
-  err "Aucun JDK. Installez-en un depuis https://adoptium.net (Temurin 21)."
 fi
 
 # ---------- 5. Ghidra ----------
@@ -174,6 +159,28 @@ else
     else
       err "Téléchargement échoué (réseau ?)"
     fi
+  fi
+fi
+
+# ---------- 5 bis. Java (la version dépend de celle de Ghidra) ----------
+if [ -n "$GHIDRA" ]; then
+  step "Java (nécessaire à Ghidra)"
+  NEED=$(grep -oE 'Java [0-9]+ 64-bit' "$GHIDRA/docs/GettingStarted.md" 2>/dev/null | grep -oE '[0-9]+' | head -1)
+  NEED=${NEED:-21}
+  JAVA_OK=""
+  for H in "/opt/homebrew/opt/openjdk@$NEED/libexec/openjdk.jdk/Contents/Home" "/usr/local/opt/openjdk@$NEED/libexec/openjdk.jdk/Contents/Home" \
+           "/Library/Java/JavaVirtualMachines"/*/Contents/Home /opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home; do
+    [ -x "$H/bin/java" ] || continue
+    V=$("$H/bin/java" -version 2>&1 | grep -i version | head -1 | grep -oE '"[0-9]+' | tr -d '"')
+    if [ -n "$V" ] && [ "$V" -ge "$NEED" ]; then JAVA_OK="JDK $V ($H)"; break; fi
+  done
+  if [ -n "$JAVA_OK" ]; then
+    ok "Java adapté à Ghidra : $JAVA_OK"
+  elif [ -n "$BREW" ]; then
+    warn "Ghidra demande un JDK $NEED — installation d'OpenJDK $NEED (sans mot de passe administrateur)…"
+    if "$BREW" install "openjdk@$NEED"; then ok "OpenJDK $NEED installé"; else err "Échec : installez un JDK $NEED depuis https://adoptium.net"; fi
+  else
+    err "Ghidra demande un JDK $NEED. Installez-le depuis https://adoptium.net (Temurin $NEED)."
   fi
 fi
 
