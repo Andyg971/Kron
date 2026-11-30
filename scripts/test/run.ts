@@ -54,6 +54,19 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(s0.state === 'connected', `connexion MCP (${s0.serverVersion}) ${s0.error || ''}`);
   const tools = mcp.allTools();
   ok(tools.some((t) => t.name === 'read_file') && tools.some((t) => t.name === 'start_process'), `${tools.length} outils réels listés`);
+
+  // Un serveur MCP dont une dépendance manque : l'utilisateur doit lire la cause, pas seulement « Connection closed ».
+  const brokenJs = path.join(T, 'serveur-casse.mjs');
+  fs.writeFileSync(brokenJs, "import 'paquet-qui-nexiste-pas';\n");
+  const brokenCfg = { id: 'casse', name: 'Serveur cassé', kind: 'custom', enabled: true, command: process.execPath, args: [brokenJs], env: { ELECTRON_RUN_AS_NODE: '1' } } as any;
+  saveSettings({ mcpServers: [...loadSettings().mcpServers, brokenCfg] });
+  await mcp.connect(brokenCfg);
+  const broken = mcp.statuses().find((x) => x.id === 'casse');
+  ok(broken?.state === 'error', 'serveur MCP défaillant signalé en erreur');
+  ok(/paquet-qui-nexiste-pas/.test(broken?.error || ''), 'le paquet manquant est nommé dans l’erreur affichée');
+  ok(/npm install/.test(broken?.error || ''), 'la marche à suivre (npm install) est indiquée');
+  await mcp.disconnect('casse');
+  saveSettings({ mcpServers: loadSettings().mcpServers.filter((m) => m.id !== 'casse') });
   ok(!tools.some((t) => t.name === 'set_config_value'), 'set_config_value masqué (config DC protégée)');
   ok(tools.some((t) => t.name === 'delete_path' && t.native), 'outil natif delete_path (Corbeille) présent');
 
@@ -193,6 +206,14 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(gst.found && gst.version === '99.9' && gst.dir === GH, `détection de Ghidra (version ${gst.version})`);
   ok(ghidra.statusSync()?.found === true, 'statut Ghidra mémorisé (outils exposés à l’IA)');
   ok(mcp.allTools().some((t) => t.name === 'ghidra_decompile'), 'outils ghidra_* proposés à l’IA quand Ghidra est présent');
+
+  // Beaucoup rangent Ghidra dans un sous-dossier de projet : la recherche doit descendre.
+  const DEEP = path.join(T, 'Bureau', '1 - Projets Apps', 'Pentest', 'ghidra_11.4_PUBLIC');
+  fs.mkdirSync(path.join(DEEP, 'support'), { recursive: true });
+  fs.writeFileSync(path.join(DEEP, 'support', process.platform === 'win32' ? 'analyzeHeadless.bat' : 'analyzeHeadless'), '');
+  fs.mkdirSync(path.join(T, 'Bureau', 'node_modules', 'ghidra_99_PUBLIC', 'support'), { recursive: true });
+  ok(ghidra.findInTree([path.join(T, 'Bureau')]) === DEEP, 'Ghidra trouvé dans un sous-dossier de projet (3 niveaux)');
+  ok(ghidra.findInTree([path.join(T, 'vide-inexistant')]) === null, 'aucune fausse détection dans un dossier absent');
 
   const bin = path.join(ALLOWED, 'demo.exe');
   fs.writeFileSync(bin, Buffer.from('MZ\x90\x00binaire de test'));

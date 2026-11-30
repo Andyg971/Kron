@@ -88,10 +88,29 @@ export async function connect(cfg: McpServerConfig) {
     const sv = client.getServerVersion();
     conn.status = { id: cfg.id, name: cfg.name, state: 'connected', toolCount: conn.tools.length, serverVersion: sv ? `${sv.name} ${sv.version}` : undefined };
   } catch (e: any) {
-    const tail = conn.stderr.join('').split('\n').slice(-6).join('\n');
-    conn.status = { id: cfg.id, name: cfg.name, state: 'error', toolCount: 0, error: `${e?.message || e}${tail ? '\n' + tail : ''}` };
+    conn.status = { id: cfg.id, name: cfg.name, state: 'error', toolCount: 0, error: `${e?.message || e}${explainStderr(conn.stderr)}` };
   }
   onChange();
+}
+
+/**
+ * La vraie cause d'un démarrage raté est au DÉBUT de la sortie d'erreur (« Cannot find package … »),
+ * pas à la fin : on remonte cette ligne au lieu de n'afficher que les dernières.
+ */
+function explainStderr(chunks: string[]): string {
+  const lines = chunks.join('').split('\n').map((l) => l.trimEnd()).filter((l) => l.trim());
+  if (!lines.length) return '';
+  const cause = lines.find((l) => /Cannot find (package|module)|ERR_MODULE_NOT_FOUND|ERR_DLOPEN|ERR_REQUIRE|EACCES|ENOENT|not found|Permission denied/i.test(l));
+  const out = [...new Set([cause, ...lines.slice(-6)].filter(Boolean) as string[])];
+  let hint = '';
+  if (/Cannot find (package|module)|ERR_MODULE_NOT_FOUND/i.test(lines.join(' '))) {
+    const pkg = /Cannot find package '([^']+)'/.exec(lines.join('\n'))?.[1];
+    hint = `\n\n➜ Une dépendance manque dans node_modules${pkg ? ` (${pkg})` : ''}. Dans le dossier KronAi :`
+      + '\n   rm -rf node_modules package-lock.json && npm install';
+  } else if (/Permission denied|EACCES/i.test(lines.join(' '))) {
+    hint = '\n\n➜ Droits insuffisants sur un fichier de node_modules : relancez « npm install » dans le dossier KronAi.';
+  }
+  return '\n' + out.join('\n') + hint;
 }
 
 export async function refreshTools(id: string) {

@@ -207,6 +207,42 @@ function resolveGiven(p: string): string | null {
   return null;
 }
 
+/** Dossiers jamais explorés : systèmes, caches, bundles d'applications. */
+const SKIP_RX = /^(node_modules|Library|System|Volumes|Applications|Windows|AppData|ProgramData|Program Files|\$|\.)|\.(app|framework|photoslibrary|bundle)$/i;
+
+/**
+ * Cherche une installation de Ghidra sous les dossiers donnés, jusqu'à 3 niveaux.
+ * Beaucoup rangent Ghidra dans un sous-dossier de projet (« Bureau/Projets/Pentest/ghidra_11.4 »),
+ * d'où la descente ; le budget de dossiers visités borne le temps de recherche.
+ */
+export function findInTree(roots: string[]): string | null {
+  let budget = 800;
+  const seen = new Set<string>();
+  const queue: { dir: string; depth: number }[] = roots.map((d) => ({ dir: expandPath(d), depth: 0 }));
+  while (queue.length && budget > 0) {
+    const { dir, depth } = queue.shift()!;
+    if (seen.has(dir)) continue;
+    seen.add(dir);
+    budget--;
+    if (isGhidraDir(dir)) return dir;
+    let entries: fs.Dirent[] = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    const dirs = entries.filter((e) => e.isDirectory() || e.isSymbolicLink()).map((e) => e.name);
+    // Le plus récent d'abord : ghidra_11.4 avant ghidra_10.1.
+    for (const n of dirs.filter((n) => DIR_RX.test(n)).sort().reverse()) {
+      const found = resolveGiven(path.join(dir, n));
+      if (found) return found;
+    }
+    if (depth < 2) {
+      for (const n of dirs) {
+        if (SKIP_RX.test(n)) continue;
+        queue.push({ dir: path.join(dir, n), depth: depth + 1 });
+      }
+    }
+  }
+  return null;
+}
+
 let cachedStatus: GhidraStatus | null = null;
 
 export async function detect(force = false): Promise<GhidraStatus> {
@@ -220,27 +256,17 @@ export async function detect(force = false): Promise<GhidraStatus> {
 
   let dir = tryDir(loadSettings().ghidraPath) || tryDir(process.env.GHIDRA_INSTALL_DIR);
   if (!dir) {
-    for (const root of candidateRoots()) {
-      searched.push(root);
-      if (isGhidraDir(root)) { dir = root; break; }
-      let entries: fs.Dirent[] = [];
-      try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { continue; }
-      // Le plus récent d'abord (ghidra_11.4 avant ghidra_10.1).
-      const names = entries.filter((e) => (e.isDirectory() || e.isSymbolicLink()) && DIR_RX.test(e.name)).map((e) => e.name).sort().reverse();
-      for (const n of names) {
-        const found = resolveGiven(path.join(root, n));
-        if (found) { dir = found; break; }
-      }
-      if (dir) break;
-    }
+    const roots = candidateRoots();
+    searched.push(...roots);
+    dir = findInTree(roots);
   }
 
-  const java = await javaVersion();
+  const { version: java, home: javaHome } = await findJava();
   if (!dir) {
-    cachedStatus = { found: false, searched, java, error: 'Installation de Ghidra introuvable.' };
+    cachedStatus = { found: false, searched, java, javaHome, error: 'Installation de Ghidra introuvable.' };
     return cachedStatus;
   }
-  cachedStatus = { found: true, dir, headless: headlessPath(dir), version: readVersion(dir), java, searched };
+  cachedStatus = { found: true, dir, headless: headlessPath(dir), version: readVersion(dir), java, javaHome, searched };
   return cachedStatus;
 }
 
@@ -250,8 +276,7 @@ export function statusSync(): GhidraStatus | null { return cachedStatus; }
 /** À appeler quand l'utilisateur change le chemin de Ghidra. */
 export function invalidate() { cachedStatus = null; }
 
-function javaVersion(): Promise<string | null> {
-  const bin = process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', 'java') : 'java';
+function javaVersion(bin: string): Promise<string | null> {
   return new Promise((resolve) => {
     execFile(bin, ['-version'], { timeout: 8000, windowsHide: true }, (err, stdout, stderr) => {
       if (err) return resolve(null);
@@ -259,6 +284,55 @@ function javaVersion(): Promise<string | null> {
       resolve(m ? m[1] : String(stderr || stdout).split('\n')[0].trim() || null);
     });
   });
+}
+
+/** Dossiers d'installation habituels d'un JDK, quand « java » n'est pas dans le PATH. */
+function javaHomes(): string[] {
+  const home = os.homedir();
+  const out: string[] = [];
+  const expand = (base: string, suffix: string[] = []) => {
+    try {
+      for (const e of fs.readdirSync(base, { withFileTypes: true })) {
+        if (e.isDirectory() || e.isSymbolicLink()) out.push(path.join(base, e.name, ...suffix));
+      }
+    } catch { /* dossier absent */ }
+  };
+  if (process.platform === 'darwin') {
+    expand('/Library/Java/JavaVirtualMachines', ['Contents', 'Home']);
+    expand(path.join(home, 'Library', 'Java', 'JavaVirtualMachines'), ['Contents', 'Home']);
+    for (const b of ['/opt/homebrew/opt', '/usr/local/opt']) {
+      try {
+        for (const e of fs.readdirSync(b)) {
+          if (/^(openjdk|temurin|java)/i.test(e)) out.push(path.join(b, e, 'libexec', 'openjdk.jdk', 'Contents', 'Home'), path.join(b, e));
+        }
+      } catch { /* Homebrew absent */ }
+    }
+  } else if (process.platform === 'win32') {
+    for (const b of [path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'Java'),
+      path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'Eclipse Adoptium'),
+      path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'Microsoft')]) expand(b);
+  } else {
+    expand('/usr/lib/jvm');
+  }
+  // Les versions récentes d'abord (jdk-21 avant jdk-17).
+  return out.sort().reverse();
+}
+
+/** Version de Java et, si elle a été trouvée hors du PATH, le JAVA_HOME à transmettre à Ghidra. */
+async function findJava(): Promise<{ version: string | null; home?: string }> {
+  if (process.env.JAVA_HOME) {
+    const v = await javaVersion(path.join(process.env.JAVA_HOME, 'bin', 'java'));
+    if (v) return { version: v, home: process.env.JAVA_HOME };
+  }
+  const onPath = await javaVersion('java');
+  if (onPath) return { version: onPath };
+  for (const h of javaHomes()) {
+    const bin = path.join(h, 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
+    if (!fs.existsSync(bin)) continue;
+    const v = await javaVersion(bin);
+    if (v) return { version: v, home: h };
+  }
+  return { version: null };
 }
 
 // ---------- Analyse d'un binaire ----------
@@ -368,8 +442,13 @@ export async function analyze(opts: AnalyzeOptions, emit: (e: GhidraEvent) => vo
       cwd: work,
       windowsHide: true,
       detached: process.platform !== 'win32',
-      // Ghidra lit GHIDRA_INSTALL_DIR pour ses chemins internes.
-      env: { ...process.env, GHIDRA_INSTALL_DIR: g.dir! },
+      // Ghidra lit GHIDRA_INSTALL_DIR pour ses chemins internes, et JAVA_HOME pour trouver le JDK
+      // (une app lancée depuis le Finder n'hérite pas du PATH du terminal).
+      env: {
+        ...process.env,
+        GHIDRA_INSTALL_DIR: g.dir!,
+        ...(g.javaHome ? { JAVA_HOME: g.javaHome, PATH: path.join(g.javaHome, 'bin') + path.delimiter + (process.env.PATH || '') } : {}),
+      },
     });
     const tail: string[] = [];
     let total = maxFun;
@@ -414,8 +493,9 @@ export async function analyze(opts: AnalyzeOptions, emit: (e: GhidraEvent) => vo
       const log = tail.join('\n');
       if (killed) return reject(new Error(`Ghidra arrêté : ${killed}.`));
       if (!fs.existsSync(outFile)) {
-        const hint = /Unable to locate|JAVA_HOME|JDK|java version/i.test(log)
-          ? '\n\nGhidra a besoin d’un JDK (Java 21 ou plus pour Ghidra 11). Installez-le, puis relancez.'
+        const hint = /Unable to locate|JAVA_HOME|JDK|java version|jdk/i.test(log) || !g.java
+          ? `\n\nGhidra a besoin d’un JDK 21 ou plus récent${g.java ? ` (Java ${g.java} détecté)` : ' — aucun Java détecté sur cet ordinateur'}.`
+            + (process.platform === 'darwin' ? '\nSur macOS : brew install --cask temurin@21' : '')
           : '';
         return reject(new Error(`Ghidra n’a rien exporté (code ${code}).${hint}\n\nDernières lignes :\n${log.slice(-1500)}`));
       }

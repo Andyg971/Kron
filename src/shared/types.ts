@@ -223,8 +223,10 @@ export interface GhidraStatus {
   /** chemin de support/analyzeHeadless */
   headless?: string;
   version?: string;
-  /** version de Java détectée, null si Java est absent du PATH */
+  /** version de Java détectée, null si aucun JDK n'a été trouvé */
   java?: string | null;
+  /** JAVA_HOME à transmettre à Ghidra quand le JDK n'est pas dans le PATH */
+  javaHome?: string;
   error?: string;
   /** emplacements examinés (affichés pour aider au diagnostic) */
   searched: string[];
