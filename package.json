@@ -68,7 +68,8 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "shortcutName": "KronAi"
+      "shortcutName": "KronAi",
+      "artifactName": "Installer-KronAi.${ext}"
     },
     "mac": {
       "target": [
