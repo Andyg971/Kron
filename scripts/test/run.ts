@@ -66,6 +66,9 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(/paquet-qui-nexiste-pas/.test(broken?.error || ''), 'le paquet manquant est nommé dans l’erreur affichée');
   ok(/npm install/.test(broken?.error || ''), 'la marche à suivre (npm install) est indiquée');
   await mcp.disconnect('casse');
+  // Desktop Commander est un paquet ESM : enfermé dans app.asar, ses dépendances deviennent illisibles.
+  const build = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')).build;
+  ok(build.asar === false, 'empaquetage sans archive asar (sinon Desktop Commander ne démarre pas)');
   saveSettings({ mcpServers: loadSettings().mcpServers.filter((m) => m.id !== 'casse') });
   ok(!tools.some((t) => t.name === 'set_config_value'), 'set_config_value masqué (config DC protégée)');
   ok(tools.some((t) => t.name === 'delete_path' && t.native), 'outil natif delete_path (Corbeille) présent');
