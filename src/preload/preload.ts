@@ -26,6 +26,8 @@ const api = {
   re: { analyze: invoke('re:analyze'), cancel: invoke('re:cancel'), onEvent: on('re:event') },
   ghidra: { status: invoke('ghidra:status'), analyze: invoke('ghidra:analyze'), cancel: invoke('ghidra:cancel'), cached: invoke('ghidra:cached'), onEvent: on('ghidra:event') },
   setup: { status: invoke('setup:status'), install: invoke('setup:install'), start: invoke('setup:start'), downloadPage: invoke('setup:download-page'), onEvent: on('setup:event') },
+  ghsetup: { plan: invoke('ghsetup:plan'), install: invoke('ghsetup:install'), cancel: invoke('ghsetup:cancel'), onEvent: on('ghsetup:event') },
+  update: { check: invoke('update:check'), open: invoke('update:open') },
   app: { info: invoke('app:info') },
 };
 

@@ -59,6 +59,8 @@ try {
     ok(!!shown, `page « ${l} » affichée`);
   }
   ok(!!(await until(() => ev("document.body.textContent.includes('Ghidra')"), 10000)), 'les réglages mentionnent Ghidra');
+  await ev("[...document.querySelectorAll('nav.nav button')].find(b => b.textContent.includes('Reverse Engineering')).click()");
+  ok(!!(await until(() => ev("[...document.querySelectorAll('button')].some((b) => /Installer Ghidra/.test(b.textContent))"), 15000)), 'le bandeau « Installer Ghidra » est proposé quand Ghidra manque');
   const errs = await ev('window.__errs');
   ok(errs.length === 0, `aucune erreur JavaScript dans l'interface${errs.length ? ' : ' + errs.join(' | ') : ''}`);
 } catch (e) {

@@ -73,6 +73,10 @@ Vous pouvez aussi construire le `.dmg` vous-même sur votre Mac, c'est une seule
 
 Si Ollama n'est pas installé ou ne répond pas, KronAi affiche un bandeau qui propose de **l'installer** (via `winget` sur Windows, Homebrew sur macOS) ou de **le démarrer**. Une confirmation vous est demandée avant toute installation, et la commande exécutée est affichée en clair.
 
+### Mises à jour
+
+KronAi vérifie au démarrage (si vous êtes en ligne) s'il existe une Release plus récente sur GitHub. Si oui, un bandeau **« Nouvelle version disponible »** propose le téléchargement du fichier adapté à votre ordinateur. Rien n'est installé automatiquement : téléchargez, ouvrez l'installateur (ou glissez l'app dans *Applications* sur Mac) **par-dessus l'ancienne version** — vos réglages, conversations et journal sont conservés.
+
 ### Depuis les sources
 
 Prérequis : **Node.js 20+**, et **Ollama** installé.
@@ -90,7 +94,7 @@ Sur Windows, vous pouvez aussi double-cliquer sur **`Lancer KronAi.cmd`** ; sur 
 |---|---|
 | `npm run dev` | Mode développement avec rechargement à chaud (`F12` = outils de développement) |
 | `npm test` | Tests du backend (faux serveur Ollama, vrai Desktop Commander, faux Ghidra) |
-| `npm run test:ui` | Test de bout en bout de la vraie interface (Electron + faux Ollama, 14 vérifications) |
+| `npm run test:ui` | Test de bout en bout de la vraie interface (Electron + faux Ollama, 15 vérifications) |
 | `npm run dist:win` | Construit l'application Windows dans `release\` |
 | `npm run dist:mac` | Construit `release/KronAi-<version>-arm64.dmg` — **à lancer depuis un Mac Apple Silicon** |
 
@@ -107,7 +111,9 @@ Sur Windows, vous pouvez aussi double-cliquer sur **`Lancer KronAi.cmd`** ; sur 
 
 KronAi ne réimplémente pas Ghidra : il appelle **`support/analyzeHeadless`**, l'analyseur en ligne de commande officiel fourni avec Ghidra, avec un script d'export écrit par KronAi. Rien d'inventé, rien de réseau.
 
-**Mise en place** — installez [Ghidra](https://github.com/NationalSecurityAgency/ghidra/releases) (une archive à décompresser) et le **JDK** qu'il demande (JDK 25 pour Ghidra 12 : `brew install openjdk@25` sur macOS). KronAi lit la version exigée dans la documentation de Ghidra et choisit tout seul le bon JDK parmi ceux installés. KronAi cherche l'installation tout seul dans les emplacements habituels ; sinon, indiquez le dossier dans *Paramètres → Ghidra* (celui qui contient `support/analyzeHeadless`).
+**Mise en place en un clic** — si Ghidra ou Java manquent, la page *Reverse Engineering* (et *Paramètres → Ghidra*) affiche un bandeau **« Installer Ghidra et Java »**. Après une confirmation qui détaille ce qui va être fait, KronAi télécharge la dernière version officielle de Ghidra depuis le dépôt de la NSA (≈ 540 Mo, empreinte SHA-256 vérifiée) dans `~/Outils`, puis installe le JDK exigé avec Homebrew (`brew install openjdk@25`) ou winget. KronAi lit la version de Java demandée dans la documentation de Ghidra et choisit tout seul le bon JDK parmi ceux installés.
+
+**À la main** — installez [Ghidra](https://github.com/NationalSecurityAgency/ghidra/releases) (une archive à décompresser) et le JDK qu'il demande. KronAi cherche l'installation dans les emplacements habituels ; sinon, indiquez le dossier dans *Paramètres → Ghidra* (celui qui contient `support/analyzeHeadless`).
 
 **Utilisation** — dans *Reverse Engineering* : **Choisir un binaire…** puis **Décompiler**. KronAi lance l'analyse (1 à 10 minutes selon la taille), affiche la progression, puis vous donne :
 

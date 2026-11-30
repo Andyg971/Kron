@@ -273,4 +273,28 @@ export interface OllamaSetup {
   platform: string;
 }
 
-export type SetupEvent = { type: 'log'; text: string };
+export type SetupEvent = { type: 'log'; text: string } | { type: 'progress'; pct: number };
+
+/** Ce que l'installation de Ghidra et Java ferait sur cet ordinateur. */
+export interface GhidraInstallPlan {
+  ghidraFound: boolean;
+  ghidraVersion?: string;
+  java: string | null;
+  javaOk: boolean;
+  javaRequired: number;
+  needGhidra: boolean;
+  needJava: boolean;
+  installDir: string;
+  javaInstaller: { kind: 'brew' | 'winget' | 'none'; command: string; label: string; available: boolean };
+  platform: string;
+}
+
+export interface UpdateInfo {
+  current: string;
+  latest?: string;
+  available: boolean;
+  url?: string;
+  download?: string;
+  name?: string;
+  error?: string;
+}

@@ -1,3 +1,4 @@
+import { GhidraSetup } from '../components/GhidraSetup';
 import React, { useEffect, useState } from 'react';
 import { kron } from '../api';
 import { useStore } from '../App';
@@ -138,6 +139,7 @@ export function SettingsPage() {
           KronAi décompile les binaires avec <span className="mono">support/analyzeHeadless</span>, l’outil en ligne de commande fourni avec Ghidra.
           Laissez le champ vide pour une détection automatique. Ghidra a besoin d’un <b>JDK récent</b> (JDK 25 pour Ghidra 12).
         </div>
+        <GhidraSetup onDone={async () => { await saveSettings({}); setGh(await kron.ghidra.status(true)); }} />
         <div className="row" style={{ marginBottom: 8 }}>
           {gh?.found
             ? <span className="tag ok">Ghidra {gh.version || ''} détecté</span>

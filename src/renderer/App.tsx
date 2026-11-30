@@ -3,6 +3,7 @@ import { kron, modelRole } from './api';
 import type { ConversationSummary, McpServerStatus, OllamaModel, OllamaStatus, Settings } from '../shared/types';
 import { ConfirmHost } from './components/ConfirmHost';
 import { OllamaSetup } from './components/OllamaSetup';
+import { UpdateBanner } from './components/UpdateBanner';
 import { ChatPage } from './pages/ChatPage';
 
 // Pages secondaires chargées à la demande : démarrage plus rapide.
@@ -183,7 +184,7 @@ export function App() {
         </aside>
         <main className="main">
           <TopBar section={section} />
-          <div style={{ flexShrink: 0, maxHeight: '60vh', overflow: 'auto' }}><OllamaSetup /></div>
+          <div style={{ flexShrink: 0, maxHeight: '60vh', overflow: 'auto' }}><UpdateBanner /><OllamaSetup /></div>
           <div className="content">
             <div style={{ display: section === 'chat' ? 'contents' : 'none' }}><ChatPage key={'chat:' + navKey.chat} active={section === 'chat'} mode="chat" conversationId={activeConv.chat} onConversation={(id) => setActiveConv((a) => ({ ...a, chat: id }))} pendingAttach={pendingAttach} clearAttach={() => setPendingAttach(null)} /></div>
             <div style={{ display: section === 'code' ? 'contents' : 'none' }}><ChatPage key={'code:' + navKey.code} active={section === 'code'} mode="code" conversationId={activeConv.code} onConversation={(id) => setActiveConv((a) => ({ ...a, code: id }))} pendingAttach={null} clearAttach={() => {}} /></div>

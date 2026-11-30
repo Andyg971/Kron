@@ -10,6 +10,11 @@ import * as ghidra from '../../src/main/ghidra';
 import { saveSettings, loadSettings } from '../../src/main/store';
 import { readJournal, undo, housekeeping } from '../../src/main/journal';
 import * as system from '../../src/main/system';
+import * as ghSetup from '../../src/main/ghidra-setup';
+import * as update from '../../src/main/update';
+import http from 'node:http';
+import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { dataDir } from '../../src/main/store';
 import { evaluate, matchesAutoApprove } from '../../src/main/security';
 
@@ -190,6 +195,66 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(evs.some((e) => e.type === 'done') && evs.some((e) => e.message?.aborted), 'interruption de la génération');
   r = await runAgent({ model: 'inexistant:1b' });
   ok(r.conv.messages.at(-1).error, `erreur claire pour modèle absent : « ${r.conv.messages.at(-1).error?.slice(0, 70)}… »`);
+
+  console.log('\n[Mises à jour + installation de Ghidra]');
+  ok(update.isNewer('1.3.10', '1.3.9') && update.isNewer('v2.0.0', '1.9.9') && !update.isNewer('1.3.4', '1.3.4') && !update.isNewer('1.3.3', '1.3.4'), 'comparaison de versions (numérique, pas alphabétique)');
+
+  // Petit zip « stocké » construit à la main : un faux Ghidra avec un analyzeHeadless exécutable.
+  const mkZip = (files: { name: string; data: string; mode: number }[]) => {
+    const parts: Buffer[] = []; const central: Buffer[] = []; let off = 0;
+    for (const f of files) {
+      const name = Buffer.from(f.name), data = Buffer.from(f.data), crc = zlib.crc32(data);
+      const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(name.length, 26);
+      parts.push(lh, name, data);
+      const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(0x031e, 4); ch.writeUInt16LE(20, 6); ch.writeUInt32LE(crc, 16); ch.writeUInt32LE(data.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(name.length, 28); ch.writeUInt32LE(((0o100000 | f.mode) << 16) >>> 0, 38); ch.writeUInt32LE(off, 42);
+      central.push(ch, name); off += 30 + name.length + data.length;
+    }
+    const cd = Buffer.concat(central); const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+    return Buffer.concat([...parts, cd, end]);
+  };
+  const zipBuf = mkZip([
+    { name: 'ghidra_77.7_PUBLIC/support/analyzeHeadless' + (process.platform === 'win32' ? '.bat' : ''), data: '#!/bin/sh\necho ok\n', mode: 0o644 },
+    { name: 'ghidra_77.7_PUBLIC/docs/GettingStarted.md', data: '* Java 25 64-bit Runtime\n', mode: 0o644 },
+  ]);
+  const goodSha = crypto.createHash('sha256').update(zipBuf).digest('hex');
+  let apiHits = 0;
+  const web = http.createServer((req, res) => {
+    const base = `http://127.0.0.1:${(web.address() as any).port}`;
+    if (req.url === '/api/ghidra') { res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ assets: [{ name: 'ghidra_77.7_PUBLIC_20260101.zip', browser_download_url: base + '/dl/good.zip', size: zipBuf.length, digest: 'sha256:' + goodSha }, { name: 'notes.txt', browser_download_url: base + '/x', size: 1 }] })); }
+    if (req.url === '/dl/good.zip') return res.end(zipBuf);
+    if (req.url === '/dl/bad.zip') return res.end(Buffer.concat([zipBuf, Buffer.from('altéré')]));
+    if (req.url === '/api/release') { apiHits++; res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ tag_name: 'v9.9.9', html_url: 'https://github.com/Andyg971/KronAi/releases/tag/v9.9.9', draft: false, prerelease: false, assets: [{ name: 'KronAi-9.9.9-arm64.dmg', browser_download_url: base + '/a.dmg' }, { name: 'KronAi-Setup-9.9.9.exe', browser_download_url: base + '/a.exe' }] })); }
+    if (req.url === '/api/none') { res.statusCode = 404; return res.end('{}'); }
+    res.statusCode = 404; res.end();
+  });
+  await new Promise<void>((r) => web.listen(0, '127.0.0.1', () => r()));
+  const wb = `http://127.0.0.1:${(web.address() as any).port}`;
+  ghSetup._allowLocalForTests(true);
+
+  const up = await update.check(wb + '/api/release', '1.3.4');
+  ok(up.available && up.latest === '9.9.9' && /releases/.test(up.url || ''), 'une Release plus récente est signalée');
+  ok(process.platform === 'win32' ? /\.exe$/.test(up.download || '') : process.platform === 'darwin' ? /\.dmg$/.test(up.download || '') : true, 'le bon fichier d’installation est proposé pour ce système');
+  ok(!(await update.check(wb + '/api/release', '9.9.9')).available, 'aucune alerte quand l’application est à jour');
+  const none = await update.check(wb + '/api/none', '1.3.4');
+  ok(!none.available && !none.error, 'aucune Release publiée : silence (pas d’erreur affichée)');
+  ok(!(await update.check('http://127.0.0.1:1/api', '1.3.4')).available, 'hors ligne : aucune alerte, aucun plantage');
+
+  const asset = await ghSetup.latestGhidra(wb + '/api/ghidra');
+  ok(asset.name.endsWith('_20260101.zip') && asset.sha256 === goodSha, 'archive Ghidra officielle et empreinte SHA-256 lues dans la Release');
+  const dest = path.join(T, 'Outils-test');
+  const dlEvents: any[] = [];
+  const gdir = await ghSetup.downloadAndExtract(asset, dest, (e) => dlEvents.push(e));
+  ok(gdir === path.join(dest, 'ghidra_77.7_PUBLIC') && fs.existsSync(ghidra.headlessPath(gdir)), 'Ghidra téléchargé, vérifié et décompressé dans le dossier d’outils');
+  ok(process.platform === 'win32' || (fs.statSync(ghidra.headlessPath(gdir)).mode & 0o111) !== 0, 'analyzeHeadless rendu exécutable');
+  ok(dlEvents.some((e) => e.type === 'log' && /SHA-256 vérifiée/.test(e.text)), 'empreinte vérifiée avant décompression');
+  let tampered = '';
+  try { await ghSetup.downloadAndExtract({ ...asset, url: wb + '/dl/bad.zip' }, path.join(T, 'Outils-bad'), () => {}); } catch (e: any) { tampered = e.message; }
+  ok(/SHA-256/.test(tampered) && !fs.existsSync(path.join(T, 'Outils-bad', 'ghidra_77.7_PUBLIC')), 'archive altérée refusée et supprimée');
+  let host = '';
+  try { await ghSetup.downloadAndExtract({ ...asset, url: 'https://exemple.test/ghidra.zip' }, path.join(T, 'Outils-x'), () => {}); } catch (e: any) { host = e.message; }
+  ok(/non autorisé/.test(host), 'téléchargement depuis un hôte inconnu refusé');
+  ghSetup._allowLocalForTests(false);
+  web.close();
 
   console.log('\n[Reverse engineering]');
   fake.state.script = [{ content: '## FUN_00401000\nInitialise un buffer.' }];

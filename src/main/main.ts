@@ -7,6 +7,8 @@ import * as agent from './agent';
 import * as re from './re';
 import * as ghidra from './ghidra';
 import * as setup from './setup';
+import * as ghSetup from './ghidra-setup';
+import * as update from './update';
 import * as sys from './system';
 import * as fsx from './fsx';
 import { isInsideAllowed } from './security';
@@ -191,6 +193,15 @@ function registerIpc() {
   h('setup:install', () => setup.install((e) => send('setup:event', e)));
   h('setup:start', () => setup.start((e) => send('setup:event', e)));
   h('setup:download-page', () => setup.openDownloadPage());
+
+  // Installation de Ghidra + JDK
+  h('ghsetup:plan', () => ghSetup.plan());
+  h('ghsetup:install', () => ghSetup.install((e) => send('ghsetup:event', e)));
+  h('ghsetup:cancel', () => ghSetup.cancel());
+
+  // Mises à jour : simple information + lien vers la Release
+  h('update:check', () => update.check());
+  h('update:open', (url: string) => update.open(url));
 
   h('app:info', () => setup.appInfo());
 }

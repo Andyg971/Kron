@@ -1,3 +1,4 @@
+import { GhidraSetup } from '../components/GhidraSetup';
 import React, { useEffect, useRef, useState } from 'react';
 import { fmtBytes, kron, uid } from '../api';
 import { useStore } from '../App';
@@ -168,16 +169,11 @@ export function ReversePage() {
           <button className="btn ghost sm" onClick={() => detect(true)}>⟳ Redétecter</button>
         </div>
 
+        <GhidraSetup onDone={() => detect(true)} />
         {gh && !gh.found && (
-          <div className="notice warn" style={{ marginBottom: 10 }}>
-            KronAi n’a pas trouvé Ghidra. Installez-le (archive officielle de la NSA, à décompresser où vous voulez) puis indiquez son dossier
-            dans <b>Paramètres → Ghidra</b> — celui qui contient <code className="mono">support/analyzeHeadless</code>.
-            Ghidra a besoin d’un <b>JDK récent</b> (la version exacte dépend de celle de Ghidra : JDK 25 pour Ghidra 12).
-            {gh.java === null && <> Java n’est pas détecté sur cet ordinateur.</>}
-            <div className="row" style={{ marginTop: 8 }}>
-              <button className="btn sm" onClick={() => go('settings')}>⚙️ Ouvrir les paramètres</button>
-            </div>
-          </div>
+          <p className="small muted" style={{ marginTop: 0 }}>
+            Déjà installé ailleurs ? Indiquez son dossier dans <a href="#" onClick={(e) => { e.preventDefault(); go('settings'); }}>Paramètres → Ghidra</a> (celui qui contient <code className="mono">support/analyzeHeadless</code>).
+          </p>
         )}
 
         <div className="row wrap">
