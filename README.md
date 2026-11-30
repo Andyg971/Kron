@@ -5,6 +5,12 @@
 **Un assistant IA 100 % local pour Windows.**
 Vos modèles Ollama, un accès contrôlé à vos fichiers et à PowerShell, et rien ne sort de votre PC.
 
+### [⬇️ Télécharger KronAi pour Windows](https://github.com/Andyg971/KronAi/releases/latest/download/Installer-KronAi.exe)
+
+[![Télécharger](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Installer--KronAi.exe-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Andyg971/KronAi/releases/latest/download/Installer-KronAi.exe)
+
+Windows 10/11 · 64 bits · ~140 Mo · [toutes les versions](https://github.com/Andyg971/KronAi/releases)
+
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)
 ![Electron](https://img.shields.io/badge/Electron-React%20%2B%20TypeScript-47848F?logo=electron&logoColor=white)
 ![Local](https://img.shields.io/badge/100%25-local-2ea44f)
@@ -44,7 +50,7 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 ### Option A : l'installateur (recommandé)
 
 1. Installez **[Ollama pour Windows](https://ollama.com/download)** et lancez-le.
-2. Téléchargez **`Installer-KronAi.exe`** depuis la page **[Releases](../../releases)**.
+2. Cliquez sur **[Télécharger KronAi](https://github.com/Andyg971/KronAi/releases/latest/download/Installer-KronAi.exe)** (ou prenez `Installer-KronAi.exe` sur la page **[Releases](https://github.com/Andyg971/KronAi/releases)**).
 3. Lancez-le. KronAi s'installe pour votre utilisateur (aucun droit administrateur) et crée un **raccourci sur le Bureau**.
 4. Ouvrez KronAi, allez dans **Gestion des modèles** et téléchargez un modèle (par ex. `qwen2.5:3b` pour commencer, léger et rapide).
 
