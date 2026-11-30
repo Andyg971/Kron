@@ -34,8 +34,7 @@ export function readText(p: string, maxChars = 200_000, checkAllowed = true): { 
   const st = fs.statSync(f);
   const fd = fs.openSync(f, 'r');
   const buf = Buffer.alloc(Math.min(st.size, maxChars * 4));
-  fs.readSync(fd, buf, 0, buf.length, 0);
-  fs.closeSync(fd);
+  try { fs.readSync(fd, buf, 0, buf.length, 0); } finally { fs.closeSync(fd); }
   if (looksBinary(buf)) return { text: '', truncated: false, binary: true, size: st.size };
   let text = buf.toString('utf8');
   const truncated = text.length > maxChars || st.size > buf.length;

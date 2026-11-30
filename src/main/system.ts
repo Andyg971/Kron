@@ -1,7 +1,7 @@
 // Surveillance CPU / RAM / GPU. Aucune valeur n'est inventée : null = « Information indisponible ».
+import fs from 'node:fs';
 import os from 'node:os';
 import { execFile } from 'node:child_process';
-import si from 'systeminformation';
 import * as ollama from './ollama';
 import type { SystemStats } from '../shared/types';
 
@@ -72,11 +72,67 @@ const GPU_SOURCE: Record<string, string> = {
 let lastGpu = { utilization: null as number | null, shared: null as number | null, dedicated: null as number | null, ts: 0 };
 let gpuBusy = false;
 
-export async function stats(): Promise<SystemStats> {
-  const [load, mem, cpu] = await Promise.all([si.currentLoad().catch(() => null), si.mem(), si.cpu().catch(() => null)]);
-  if (!gpuNames) {
-    try { gpuNames = (await si.graphics()).controllers.map((c) => c.model).filter(Boolean); } catch { gpuNames = []; }
+function run(cmd: string, args: string[], timeout = 6000): Promise<string> {
+  return new Promise((resolve) => execFile(cmd, args, { timeout, windowsHide: true }, (err, out) => resolve(err ? '' : String(out))));
+}
+
+/** Charge CPU instantanée : écart de temps entre deux relevés de os.cpus(). */
+let prevCpu: { idle: number; total: number } | null = null;
+function cpuLoad(): number | null {
+  let idle = 0, total = 0;
+  for (const c of os.cpus()) { const t = c.times; idle += t.idle; total += t.user + t.nice + t.sys + t.idle + t.irq; }
+  const prev = prevCpu;
+  prevCpu = { idle, total };
+  if (!prev || total <= prev.total) return null;
+  return Math.max(0, Math.min(100, (1 - (idle - prev.idle) / (total - prev.total)) * 100));
+}
+
+/** Mémoire disponible : os.freemem() suffit sous Windows ; macOS et Linux comptent le cache comme libérable. */
+async function availableMemory(): Promise<number> {
+  try {
+    if (process.platform === 'linux') {
+      const m = /MemAvailable:\s+(\d+) kB/.exec(fs.readFileSync('/proc/meminfo', 'utf8'));
+      if (m) return Number(m[1]) * 1024;
+    } else if (process.platform === 'darwin') {
+      const out = await run('vm_stat', []);
+      const page = Number(/page size of (\d+) bytes/.exec(out)?.[1] || 16384);
+      const n = (k: string) => Number(new RegExp(`${k}:\\s+(\\d+)`).exec(out)?.[1] || 0);
+      const pages = n('Pages free') + n('Pages inactive') + n('Pages speculative') + n('Pages purgeable');
+      if (pages) return Math.min(os.totalmem(), pages * page);
+    }
+  } catch { /* repli ci-dessous */ }
+  return os.freemem();
+}
+
+async function detectGpuNames(): Promise<string[]> {
+  if (process.platform === 'win32') {
+    const o = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "(Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name }) -join \"`n\""]);
+    return o.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
   }
+  if (process.platform === 'darwin') {
+    const o = await run('system_profiler', ['SPDisplaysDataType'], 10000);
+    return Array.from(o.matchAll(/Chipset Model:\s*(.+)/g)).map((m) => m[1].trim());
+  }
+  return [];
+}
+
+let physicalCores = 0;
+async function detectPhysicalCores(): Promise<number> {
+  if (process.platform === 'darwin') return Number((await run('sysctl', ['-n', 'hw.physicalcpu'])).trim()) || 0;
+  if (process.platform === 'win32') {
+    const o = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-CimInstance Win32_Processor | Measure-Object -Property NumberOfCores -Sum).Sum']);
+    return Number(o.trim()) || 0;
+  }
+  return 0;
+}
+
+export async function stats(): Promise<SystemStats> {
+  const load = cpuLoad();
+  const total = os.totalmem();
+  const available = await availableMemory();
+  if (!gpuNames) gpuNames = await detectGpuNames().catch(() => []);
+  if (!physicalCores) physicalCores = await detectPhysicalCores().catch(() => 0);
+  const cpus = os.cpus();
   // Les compteurs GPU prennent ~1 s : on les rafraîchit en arrière-plan.
   const counters = process.platform === 'win32' ? windowsGpuCounters : process.platform === 'darwin' ? macGpuCounters : null;
   if (counters && !gpuBusy && Date.now() - lastGpu.ts > 2500) {
@@ -89,8 +145,8 @@ export async function stats(): Promise<SystemStats> {
 
   const names = gpuNames.length ? gpuNames : ['GPU'];
   return {
-    cpu: { load: load ? Math.round(load.currentLoad * 10) / 10 : null, model: cpu ? `${cpu.manufacturer} ${cpu.brand}` : os.cpus()[0]?.model ?? '?', cores: cpu?.physicalCores ?? 0, threads: cpu?.cores ?? os.cpus().length },
-    mem: { total: mem.total, available: mem.available, used: mem.total - mem.available },
+    cpu: { load: load === null ? null : Math.round(load * 10) / 10, model: cpus[0]?.model?.replace(/\s+/g, ' ').trim() || '?', cores: physicalCores || cpus.length, threads: cpus.length },
+    mem: { total, available, used: total - available },
     gpu: names.map((name, i) => ({
       name,
       // Les compteurs Windows sont agrégés : on les attribue au premier adaptateur seulement.

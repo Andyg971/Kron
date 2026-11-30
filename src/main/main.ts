@@ -10,7 +10,7 @@ import * as setup from './setup';
 import * as sys from './system';
 import * as fsx from './fsx';
 import { isInsideAllowed } from './security';
-import { readJournal, undo } from './journal';
+import { readJournal, undo, housekeeping } from './journal';
 import { loadSettings, saveSettings, listConversations, getConversation, deleteConversation, saveConversation } from './store';
 import type { ConfirmRequest, Settings } from '../shared/types';
 
@@ -201,6 +201,7 @@ else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(() => {
     registerIpc();
+    housekeeping();
     mcp.setMcpChangeListener(() => send('mcp:changed', mcp.statuses()));
     createWindow();
     mcp.startAll();

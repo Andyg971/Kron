@@ -38,7 +38,7 @@ function systemPrompt(mode: ChatMode, conv: Conversation, nativeTools: boolean, 
   // Prompt volontairement court : sur CPU, chaque token du prompt coûte du temps avant la première réponse.
   const lines = [
     `You are KronAi, a local assistant on the user's ${OS_NAME} computer (home: ${os.homedir()}). Today: ${new Date().toISOString().slice(0, 10)}.`,
-    'Answer in the user\'s language (French by default), in Markdown. Be concise.',
+    'Answer in the user\'s language (French by default), in Markdown. Be concise. Always tag fenced code blocks with their language (```js, ```python, ```bash…).',
   ];
   if (mode === 'fast') return lines.join('\n');
   if (toolsAvailable) {
@@ -139,7 +139,7 @@ export interface RunInput {
   attachments?: { name: string; path: string; text: string }[];
 }
 
-export async function run(input: RunInput, emit: Emit, confirm: Confirm) {
+export async function run(input: RunInput, emit: Emit, confirm: Confirm): Promise<void> {
   const ctrl = new AbortController();
   runs.set(input.runId, ctrl);
   const s = loadSettings();
@@ -245,7 +245,7 @@ export async function run(input: RunInput, emit: Emit, confirm: Confirm) {
     runs.delete(input.runId);
   }
 
-  async function rerunWithoutNative() {
+  async function rerunWithoutNative(): Promise<void> {
     // relance sans tool calling natif (cas rare d'une capacité mal détectée)
     const caps = await ollama.capabilities(input.model);
     const i = caps.indexOf('tools');
@@ -280,35 +280,49 @@ async function executeCall(rec: ToolCallRecord, conv: Conversation, input: RunIn
   if (!tool) return finish('error', `ERROR: unknown tool "${rec.name}". Available: ${mcp.allTools().filter((t) => t.exposed).map((t) => t.name).join(', ')}`);
   if (!tool.exposed) return finish('blocked', `ERROR: tool "${rec.name}" is disabled by the user.`);
 
-  const d = evaluate(rec.name, rec.args, s, { readOnlyHint: tool.readOnly, foreign: !tool.native && tool.server !== 'desktop-commander' });
-  if (!d.allowed) {
-    appendJournal({ tool: rec.name, args: rec.args, outcome: 'blocked', detail: d.blockReason, model: input.model, conversationId: conv.id });
-    return finish('blocked', `REFUSED BY KRONAI SECURITY: ${d.blockReason}`);
-  }
+  const r = await guardedCall(rec.name, rec.args, tool, {
+    confirm, signal, runId: input.runId, model: input.model, conversationId: conv.id,
+    onAwaiting: () => { rec.status = 'awaiting-confirmation'; update(); },
+    onRunning: () => { rec.status = 'running'; update(); },
+  });
+  if (r.journalId) rec.journalId = r.journalId;
+  return finish(r.status, r.text);
+}
 
+type GuardCtx = {
+  confirm: Confirm; signal: AbortSignal; runId: string; model?: string; conversationId?: string;
+  onAwaiting?: () => void; onRunning?: () => void;
+};
+type GuardResult = { status: 'done' | 'error' | 'blocked' | 'denied'; text: string; journalId?: string };
+
+/** Seul point d'entrée pour exécuter un outil : sécurité, confirmation, sauvegarde d'annulation, journal. */
+async function guardedCall(name: string, args: any, tool: { readOnly?: boolean; native?: boolean; server?: string }, ctx: GuardCtx): Promise<GuardResult> {
+  const s = loadSettings();
+  const meta = { model: ctx.model, conversationId: ctx.conversationId };
+  const d = evaluate(name, args, s, { readOnlyHint: tool.readOnly, foreign: !tool.native && tool.server !== 'desktop-commander' });
+  if (!d.allowed) {
+    appendJournal({ tool: name, args, outcome: 'blocked', detail: d.blockReason, ...meta });
+    return { status: 'blocked', text: `REFUSED BY KRONAI SECURITY: ${d.blockReason}` };
+  }
   if (d.needsConfirm) {
-    rec.status = 'awaiting-confirmation';
-    update();
-    const ok = await confirm({ id: uid('q_'), runId: input.runId, tool: rec.name, args: rec.args, risk: d.risk, reasons: d.reasons, files: d.files, preview: buildPreview(rec.name, rec.args) }, signal);
+    ctx.onAwaiting?.();
+    const ok = await ctx.confirm({ id: uid('q_'), runId: ctx.runId, tool: name, args, risk: d.risk, reasons: d.reasons, files: d.files, preview: buildPreview(name, args) }, ctx.signal);
     if (!ok) {
-      appendJournal({ tool: rec.name, args: rec.args, outcome: 'denied', model: input.model, conversationId: conv.id });
-      return finish('denied', 'DENIED: the user refused this action. Do not retry it; ask the user what to do instead.');
+      appendJournal({ tool: name, args, outcome: 'denied', ...meta });
+      return { status: 'denied', text: 'DENIED: the user refused this action. Do not retry it; ask the user what to do instead.' };
     }
   }
-
-  rec.status = 'running';
-  update();
+  ctx.onRunning?.();
   let undoInfo;
-  try { undoInfo = prepareUndo(rec.name, rec.args); } catch (e) { undoInfo = undefined; }
+  try { undoInfo = prepareUndo(name, args); } catch { undoInfo = undefined; }
   try {
-    const out = await mcp.callTool(rec.name, rec.args);
-    const j = appendJournal({ tool: rec.name, args: rec.args, outcome: 'ok', detail: out.slice(0, 500), model: input.model, conversationId: conv.id, undo: undoInfo });
-    rec.journalId = j.id;
-    return finish('done', out || '(ok, aucune sortie)');
+    const out = await mcp.callTool(name, args);
+    const j = appendJournal({ tool: name, args, outcome: 'ok', detail: out.slice(0, 500), undo: undoInfo, ...meta });
+    return { status: 'done', text: out || '(ok, aucune sortie)', journalId: j.id };
   } catch (e: any) {
     const err = String(e?.message || e);
-    appendJournal({ tool: rec.name, args: rec.args, outcome: 'error', detail: err, model: input.model, conversationId: conv.id });
-    return finish('error', `ERROR: ${err}`);
+    appendJournal({ tool: name, args, outcome: 'error', detail: err, ...meta });
+    return { status: 'error', text: `ERROR: ${err}` };
   }
 }
 
@@ -316,22 +330,8 @@ async function executeCall(rec: ToolCallRecord, conv: Conversation, input: RunIn
 export async function manualCall(name: string, args: any, confirm: Confirm): Promise<{ ok: boolean; output: string }> {
   const tool = mcp.findTool(name);
   if (!tool) return { ok: false, output: 'Outil inconnu' };
-  const s = loadSettings();
-  const d = evaluate(name, args, s, { readOnlyHint: tool.readOnly, foreign: !tool.native && tool.server !== 'desktop-commander' });
-  if (!d.allowed) { appendJournal({ tool: name, args, outcome: 'blocked', detail: d.blockReason }); return { ok: false, output: d.blockReason! }; }
-  if (d.needsConfirm) {
-    const ok = await confirm({ id: uid('q_'), runId: 'manual', tool: name, args, risk: d.risk, reasons: d.reasons, files: d.files, preview: buildPreview(name, args) }, new AbortController().signal);
-    if (!ok) { appendJournal({ tool: name, args, outcome: 'denied' }); return { ok: false, output: 'Action refusée.' }; }
-  }
-  const undoInfo = (() => { try { return prepareUndo(name, args); } catch { return undefined; } })();
-  try {
-    const out = await mcp.callTool(name, args);
-    appendJournal({ tool: name, args, outcome: 'ok', detail: out.slice(0, 500), undo: undoInfo });
-    return { ok: true, output: out };
-  } catch (e: any) {
-    appendJournal({ tool: name, args, outcome: 'error', detail: String(e?.message || e) });
-    return { ok: false, output: String(e?.message || e) };
-  }
+  const r = await guardedCall(name, args, tool, { confirm, signal: new AbortController().signal, runId: 'manual' });
+  return { ok: r.status === 'done', output: r.status === 'denied' ? 'Action refusée.' : r.status === 'blocked' ? r.text.replace('REFUSED BY KRONAI SECURITY: ', '') : r.text.replace(/^ERROR: /, '') };
 }
 
 export { expandPath };

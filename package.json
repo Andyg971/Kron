@@ -1,6 +1,6 @@
 {
   "name": "kronai",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "KronAi — assistant IA local (Ollama + MCP Desktop Commander + Ghidra)",
   "main": "dist/main.cjs",
   "scripts": {
@@ -14,17 +14,16 @@
     "dist": "npm run build && electron-builder --win nsis portable",
     "dist:win": "npm run build && electron-builder --win nsis portable",
     "dist:mac": "npm run build && electron-builder --mac --arm64",
-    "dist:mac:intel": "npm run build && electron-builder --mac --x64"
+    "dist:mac:intel": "npm run build && electron-builder --mac --x64",
+    "test:ui": "npm run build && node scripts/test-ui.mjs"
   },
   "author": "AppMaker Studio",
   "license": "UNLICENSED",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "@wonderwhy-er/desktop-commander": "0.3.4",
-    "systeminformation": "^5.33.26",
-    "zod": "^4.6.7"
+    "@wonderwhy-er/desktop-commander": "0.3.4"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -38,11 +37,14 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
-    "rehype-highlight": "^7.0.2",
     "remark-gfm": "^4.0.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
-    "wait-on": "^9.5.1"
+    "wait-on": "^9.5.1",
+    "zod": "^4.6.7",
+    "lowlight": "^3.3.0",
+    "hast-util-to-text": "^4.0.5",
+    "unist-util-visit": "^5.2.0"
   },
   "productName": "KronAi",
   "private": true,
@@ -55,7 +57,8 @@
     "files": [
       "dist/**",
       "package.json",
-      "build/**"
+      "build/**",
+      "!**/*.map"
     ],
     "win": {
       "target": [
@@ -97,5 +100,12 @@
       "artifactName": "KronAi-${version}-arm64.dmg"
     },
     "asar": false
+  },
+  "overrides": {
+    "@wonderwhy-er/desktop-commander": {
+      "node-forge": "1.4.4",
+      "uuid": "11.1.1",
+      "glob": "14.0.7"
+    }
   }
 }

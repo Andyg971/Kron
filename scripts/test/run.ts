@@ -8,7 +8,9 @@ import * as agent from '../../src/main/agent';
 import * as re from '../../src/main/re';
 import * as ghidra from '../../src/main/ghidra';
 import { saveSettings, loadSettings } from '../../src/main/store';
-import { readJournal, undo } from '../../src/main/journal';
+import { readJournal, undo, housekeeping } from '../../src/main/journal';
+import * as system from '../../src/main/system';
+import { dataDir } from '../../src/main/store';
 import { evaluate, matchesAutoApprove } from '../../src/main/security';
 
 const T = process.env.KRON_TEST_DIR!;
@@ -70,6 +72,24 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   const build = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')).build;
   ok(build.asar === false, 'empaquetage sans archive asar (sinon Desktop Commander ne démarre pas)');
   saveSettings({ mcpServers: loadSettings().mcpServers.filter((m) => m.id !== 'casse') });
+  const pk = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8'));
+  ok(Array.isArray(build.files) && build.files.includes('!**/*.map'), 'sourcemaps exclues de l’installateur');
+  ok(!pk.dependencies.systeminformation && !pk.dependencies['@modelcontextprotocol/sdk'], 'dépendances déjà intégrées au bundle non recopiées dans l’installateur');
+  ok(!!pk.overrides?.['@wonderwhy-er/desktop-commander']?.['node-forge'], 'versions corrigées forcées pour les dépendances de Desktop Commander');
+
+  console.log('\n[Entretien du disque + statistiques système]');
+  const logs = dataDir('logs'); fs.mkdirSync(logs, { recursive: true });
+  const bigLog = path.join(logs, 'journal.jsonl');
+  fs.writeFileSync(bigLog, Buffer.alloc(5 * 1024 * 1024 + 10, 'a'));
+  const oldBackup = dataDir('backups', 'b_vieux'); fs.mkdirSync(oldBackup, { recursive: true });
+  const old = Date.now() / 1000 - 40 * 86400; fs.utimesSync(oldBackup, old, old);
+  const freshBackup = dataDir('backups', 'b_recent'); fs.mkdirSync(freshBackup, { recursive: true });
+  housekeeping();
+  ok(!fs.existsSync(bigLog) && fs.existsSync(path.join(logs, 'journal.1.jsonl')), 'journal de plus de 5 Mo archivé');
+  ok(!fs.existsSync(oldBackup) && fs.existsSync(freshBackup), 'sauvegardes de plus de 30 jours purgées, les récentes gardées');
+  const sys = await system.stats();
+  ok(sys.mem.total > 0 && sys.mem.available > 0 && sys.mem.available <= sys.mem.total, 'mémoire système lue sans dépendance externe');
+  ok(sys.cpu.threads > 0 && sys.cpu.cores > 0 && !!sys.cpu.model, 'CPU identifié (modèle, cœurs, threads)');
   ok(!tools.some((t) => t.name === 'set_config_value'), 'set_config_value masqué (config DC protégée)');
   ok(tools.some((t) => t.name === 'delete_path' && t.native), 'outil natif delete_path (Corbeille) présent');
 

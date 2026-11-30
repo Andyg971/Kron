@@ -1,15 +1,17 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { kron, modelRole } from './api';
 import type { ConversationSummary, McpServerStatus, OllamaModel, OllamaStatus, Settings } from '../shared/types';
 import { ConfirmHost } from './components/ConfirmHost';
 import { OllamaSetup } from './components/OllamaSetup';
 import { ChatPage } from './pages/ChatPage';
-import { ModelsPage } from './pages/ModelsPage';
-import { ReversePage } from './pages/ReversePage';
-import { ExplorerPage } from './pages/ExplorerPage';
-import { McpPage } from './pages/McpPage';
-import { PerformancePage } from './pages/PerformancePage';
-import { SettingsPage } from './pages/SettingsPage';
+
+// Pages secondaires chargées à la demande : démarrage plus rapide.
+const ModelsPage = lazy(() => import('./pages/ModelsPage').then((m) => ({ default: m.ModelsPage })));
+const ReversePage = lazy(() => import('./pages/ReversePage').then((m) => ({ default: m.ReversePage })));
+const ExplorerPage = lazy(() => import('./pages/ExplorerPage').then((m) => ({ default: m.ExplorerPage })));
+const McpPage = lazy(() => import('./pages/McpPage').then((m) => ({ default: m.McpPage })));
+const PerformancePage = lazy(() => import('./pages/PerformancePage').then((m) => ({ default: m.PerformancePage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
 export type Section = 'chat' | 'models' | 'code' | 'reverse' | 'explorer' | 'mcp' | 'perf' | 'settings';
 
@@ -57,9 +59,11 @@ export function App() {
   const [pendingAttach, setPendingAttach] = useState<any>(null);
   const [toastMsg, setToastMsg] = useState<{ msg: string; err?: boolean } | null>(null);
 
+  const toastTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const toast = useCallback((msg: string, err?: boolean) => {
     setToastMsg({ msg, err });
-    setTimeout(() => setToastMsg(null), 4500);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToastMsg(null), 4500);
   }, []);
 
   const refreshModels = useCallback(async () => {
@@ -81,7 +85,7 @@ export function App() {
       const st = await kron.ollama.status();
       setOllama((prev) => {
         if (prev.connected !== st.connected) refreshModels();
-        return st;
+        return JSON.stringify(prev) === JSON.stringify(st) ? prev : st;
       });
     }, 5000);
     return () => { off(); clearInterval(t); };
@@ -183,12 +187,14 @@ export function App() {
           <div className="content">
             <div style={{ display: section === 'chat' ? 'contents' : 'none' }}><ChatPage key={'chat:' + navKey.chat} active={section === 'chat'} mode="chat" conversationId={activeConv.chat} onConversation={(id) => setActiveConv((a) => ({ ...a, chat: id }))} pendingAttach={pendingAttach} clearAttach={() => setPendingAttach(null)} /></div>
             <div style={{ display: section === 'code' ? 'contents' : 'none' }}><ChatPage key={'code:' + navKey.code} active={section === 'code'} mode="code" conversationId={activeConv.code} onConversation={(id) => setActiveConv((a) => ({ ...a, code: id }))} pendingAttach={null} clearAttach={() => {}} /></div>
+            <Suspense fallback={null}>
             {section === 'models' && <ModelsPage />}
             {section === 'reverse' && <ReversePage />}
             {section === 'explorer' && <ExplorerPage />}
             {section === 'mcp' && <McpPage />}
             {section === 'perf' && <PerformancePage />}
             {section === 'settings' && <SettingsPage />}
+            </Suspense>
           </div>
         </main>
       </div>

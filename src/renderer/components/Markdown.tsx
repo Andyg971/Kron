@@ -1,7 +1,7 @@
 import React, { memo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import rehypeHighlight from 'rehype-highlight';
+import { rehypeLite } from '../highlight';
 
 function Pre(props: any) {
   const ref = React.useRef<HTMLPreElement>(null);
@@ -16,7 +16,7 @@ function Pre(props: any) {
 export const Markdown = memo(function Markdown({ text, streaming }: { text: string; streaming?: boolean }) {
   return (
     <div className={`md ${streaming ? 'cursor' : ''}`}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[[rehypeHighlight, { detect: true, ignoreMissing: true }]]} components={{ pre: Pre, a: (p: any) => <a href={p.href} target="_blank" rel="noreferrer">{p.children}</a> }}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[[rehypeLite, { detect: !streaming }]]} components={{ pre: Pre, a: (p: any) => <a href={p.href} target="_blank" rel="noreferrer">{p.children}</a> }}>
         {text}
       </ReactMarkdown>
     </div>

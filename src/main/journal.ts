@@ -11,6 +11,26 @@ const journalFile = () => {
   return path.join(dataDir('logs'), 'journal.jsonl');
 };
 
+const MAX_JOURNAL = 5 * 1024 * 1024;
+const BACKUP_DAYS = 30;
+
+/** À appeler au démarrage : archive un journal trop gros et supprime les vieilles sauvegardes d'annulation. */
+export function housekeeping(days = BACKUP_DAYS) {
+  try {
+    const f = journalFile();
+    if (fs.existsSync(f) && fs.statSync(f).size > MAX_JOURNAL) fs.renameSync(f, f.replace(/\.jsonl$/, '.1.jsonl'));
+  } catch { /* le journal reste utilisable */ }
+  try {
+    const root = dataDir('backups');
+    if (!fs.existsSync(root)) return;
+    const limit = Date.now() - days * 86_400_000;
+    for (const d of fs.readdirSync(root)) {
+      const p = path.join(root, d);
+      try { if (fs.statSync(p).mtimeMs < limit) fs.rmSync(p, { recursive: true, force: true }); } catch { /* ignoré */ }
+    }
+  } catch { /* ignoré */ }
+}
+
 export function appendJournal(e: Omit<JournalEntry, 'id' | 'ts'> & { id?: string }): JournalEntry {
   const entry: JournalEntry = { id: e.id || uid('j_'), ts: Date.now(), ...e } as JournalEntry;
   // On tronque les gros contenus dans le journal (le fichier complet est dans la sauvegarde).

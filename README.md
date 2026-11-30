@@ -90,6 +90,7 @@ Sur Windows, vous pouvez aussi double-cliquer sur **`Lancer KronAi.cmd`** ; sur 
 |---|---|
 | `npm run dev` | Mode développement avec rechargement à chaud (`F12` = outils de développement) |
 | `npm test` | Tests du backend (faux serveur Ollama, vrai Desktop Commander, faux Ghidra) |
+| `npm run test:ui` | Test de bout en bout de la vraie interface (Electron + faux Ollama, 14 vérifications) |
 | `npm run dist:win` | Construit l'application Windows dans `release\` |
 | `npm run dist:mac` | Construit `release/KronAi-<version>-arm64.dmg` — **à lancer depuis un Mac Apple Silicon** |
 

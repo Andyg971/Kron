@@ -156,15 +156,34 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
     if (!active || !settings?.autoModel || !models.length) return;
     setModel(pickModel(role, settings, models, model));
   }, [active, role, settings?.autoModel, JSON.stringify(settings?.modeModels), models.length]);
+  // Les tokens arrivent par paquets toutes les 50 ms : un seul rendu Markdown par paquet, pas par token.
+  const pend = useRef<Map<string, { content: string; thinking: string }>>(new Map());
+  const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushPending = () => {
+    if (flushTimer.current) { clearTimeout(flushTimer.current); flushTimer.current = null; }
+    if (!pend.current.size) return;
+    const batch = pend.current;
+    pend.current = new Map();
+    setMessages((ms) => ms.map((m) => {
+      const p = batch.get(m.id);
+      return p ? { ...m, content: m.content + p.content, ...(p.thinking ? { thinking: (m.thinking || '') + p.thinking } : {}) } : m;
+    }));
+  };
   useEffect(() => {
     const off = kron.agent.onEvent((e: AgentEvent) => {
       if (!runRef.current || e.runId !== runRef.current) return;
+      if (e.type === 'token' || e.type === 'thinking') {
+        const p = pend.current.get(e.messageId) || { content: '', thinking: '' };
+        if (e.type === 'token') p.content += e.content; else p.thinking += e.content;
+        pend.current.set(e.messageId, p);
+        if (!flushTimer.current) flushTimer.current = setTimeout(flushPending, 50);
+        return;
+      }
+      flushPending(); // l'ordre des événements est conservé
       setMessages((ms) => {
         switch (e.type) {
           case 'message': return [...ms, e.message];
           case 'message-update': return ms.map((m) => (m.id === e.message.id ? { ...e.message } : m));
-          case 'token': return ms.map((m) => (m.id === e.messageId ? { ...m, content: m.content + e.content } : m));
-          case 'thinking': return ms.map((m) => (m.id === e.messageId ? { ...m, thinking: (m.thinking || '') + e.content } : m));
           case 'tool-update': return ms.map((m) => {
             if (m.id !== e.messageId) return m;
             const calls = m.toolCalls || [];
