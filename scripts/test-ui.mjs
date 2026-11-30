@@ -14,6 +14,7 @@ async function until(fn, ms = 15000, step = 150) { const t = Date.now(); while (
 
 const srv = await fake.start();
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'kron-ui-'));
+fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify({ ollamaUrl: `http://127.0.0.1:${srv.address().port}` }));
 const noScreen = process.platform === 'linux' && !process.env.DISPLAY;
 const hasXvfb = noScreen && spawnSync('which', ['xvfb-run']).status === 0;
 const args = ['--remote-debugging-port=9333', `--user-data-dir=${userData}`, ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-gpu'] : []), '.'];

@@ -32,7 +32,7 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   fs.writeFileSync(path.join(ALLOWED, 'main.c'), 'int main(){\n  return 0;\n}\n');
   fs.writeFileSync(path.join(OUTSIDE, 'secret.txt'), 'secret');
   const srv: any = await fake.start();
-  saveSettings({ allowedFolders: [ALLOWED], accessMode: 'readonly', autoApproveCommands: ['echo', 'ollama ps'] });
+  saveSettings({ ollamaUrl: `http://127.0.0.1:${srv.address().port}`, allowedFolders: [ALLOWED], accessMode: 'readonly', autoApproveCommands: ['echo', 'ollama ps'] });
 
   console.log('\n[Ollama]');
   const st = await ollama.status();

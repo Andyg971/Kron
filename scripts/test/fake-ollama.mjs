@@ -12,7 +12,8 @@ function stream(res, events) {
   for (const e of events) res.write(JSON.stringify(e) + '\n');
   res.end();
 }
-export function start(port = 11434) {
+// port = 0 : port libre choisi par le système (les tests ne gênent pas un vrai Ollama déjà lancé sur 11434).
+export function start(port = 0) {
   const srv = http.createServer((req, res) => {
     let body = '';
     req.on('data', (d) => (body += d));
