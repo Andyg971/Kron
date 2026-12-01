@@ -35,8 +35,13 @@ const WEB_RULES = [
   'Produis UN SEUL fichier HTML complet, autonome, commençant par <!DOCTYPE html>.',
   'Tout le CSS va dans une balise <style> dans le <head>. Aucun fichier externe, aucune police distante, aucune bibliothèque, aucun CDN.',
   'Aucune image externe : pour les visuels, utilise des blocs colorés, des dégradés ou du SVG écrit à la main.',
-  'Mise en page responsive avec CSS grid ou flexbox ; lisible à 1280px comme à 390px.',
-  'Texte en français, réaliste et concret ; jamais de « Lorem ipsum », jamais de « texte ici ».',
+  // Sans ces deux règles, un modèle local produit une colonne de texte géant qui déborde du cadre.
+  'Compose la page pour une fenêtre de 1280px de large. Centre le contenu dans un conteneur de 1100px maximum, avec margin-inline:auto et 24px de marge latérale : rien ne doit toucher les bords.',
+  'Échelle typographique : <h1> de 36 à 52px, <h2> de 24 à 32px, texte courant 16 à 17px, interligne 1.5. Jamais plus de 56px, jamais de texte qui dépasse la largeur de son conteneur.',
+  'Reste responsive : au-dessous de 760px les colonnes passent les unes sous les autres (media query).',
+  'Sauf si la demande porte sur un composant isolé, construis une page entière : en-tête avec nom et navigation, sections demandées, pied de page.',
+  'Remplis l’espace : aucune grande zone vide. Si une illustration est prévue, dessine-la en CSS (dégradé, formes) ou en SVG.',
+  'Texte en français, réaliste et concret ; jamais de « Lorem ipsum », jamais de « texte ici ». Chiffres plausibles, boutons libellés.',
   'Soigne la hiérarchie : un seul <h1>, des espacements réguliers (multiples de 8px), des contrastes suffisants.',
   'Pas de JavaScript, sauf si la demande en exige vraiment.',
 ].map((r) => '- ' + r).join('\n');
@@ -113,6 +118,11 @@ export function sanitize(code: string): { code: string; removed: string[] } {
       return `<div role="img" aria-label="${alt}" style="${style};display:flex;align-items:center;justify-content:center;min-height:160px;width:100%;background:linear-gradient(135deg,#d4d4d8,#e4e4e7);color:#52525b;font:14px system-ui;border-radius:inherit">${alt}</div>`;
     });
     removed.push('images distantes (remplacées par un bloc)');
+  }
+  // Une feuille de style peut appeler le réseau sans balise : background-image: url(https://…).
+  if (/url\(\s*["']?https?:/i.test(out)) {
+    out = out.replace(/url\(\s*["']?https?:[^)]*\)/gi, 'none');
+    removed.push('images de fond distantes');
   }
   return { code: out, removed };
 }

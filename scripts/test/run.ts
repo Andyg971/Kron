@@ -220,6 +220,11 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(clean.removed.length >= 4, 'les éléments retirés sont signalés à l’utilisateur');
   ok(!/<iframe/i.test(clean.code) && !/<script/i.test(clean.code), 'cadres imbriqués et scripts distants retirés');
 
+  const css = design.sanitize('<style>.h{background-image:url("https://exemple.fr/f.jpg")}</style>');
+  ok(!/https?:/.test(css.code) && css.removed.some((r) => /fond distantes/.test(r)), 'images de fond distantes neutralisées (aucun appel réseau depuis l’aperçu)');
+  const webSys = design.buildPrompt({ kind: 'web', prompt: 'x', styleId: 'sobre', providerId: 'ollama', model: 'm' }).system;
+  ok(/1280px/.test(webSys) && /1100px/.test(webSys), 'la maquette est composée pour une largeur d’écran réelle, contenu centré');
+  ok(/52px/.test(webSys) && /interligne/.test(webSys), 'échelle typographique imposée (sinon le modèle produit du texte géant)');
   const built = design.buildPrompt({ kind: 'web', prompt: 'une page de tarifs', styleId: 'contraste', providerId: 'ollama', model: 'm' });
   ok(built.system.includes('#ff3d00') && built.system.includes('UN SEUL fichier HTML'), 'la charte et les règles sont imposées au modèle');
   const dark = design.buildPrompt({ kind: 'web', prompt: 'x', styleId: 'sombre', providerId: 'ollama', model: 'm' }).system;

@@ -40,6 +40,7 @@ function confirm(req: ConfirmRequest, signal: AbortSignal): Promise<boolean> {
 }
 
 let designRun: AbortController | null = null;
+let previewWin: BrowserWindow | null = null;
 
 /**
  * Convertit un SVG en PNG avec une fenêtre invisible.
@@ -288,6 +289,25 @@ function registerIpc() {
     });
     if (r.canceled || !r.filePath) return null;
     return design.write(r.filePath, code);
+  });
+  // « Ouvrir en grand » : une vraie fenêtre à la largeur d'un écran, sans JavaScript ni accès
+  // à l'application. Le code a déjà été nettoyé de tout ce qui appelle le réseau.
+  h('design:open', async (html: string, width: number) => {
+    const w = Math.max(360, Math.min(Math.round(width) || 1280, 2200));
+    if (previewWin && !previewWin.isDestroyed()) previewWin.destroy();
+    previewWin = new BrowserWindow({
+      width: w,
+      height: Math.max(480, Math.round(w * 0.72)),
+      title: 'Aperçu — KronAi',
+      backgroundColor: '#ffffff',
+      autoHideMenuBar: true,
+      webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true, javascript: false },
+    });
+    previewWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    previewWin.webContents.on('will-navigate', (e) => e.preventDefault());
+    previewWin.on('closed', () => { previewWin = null; });
+    await previewWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    return true;
   });
   h('design:png', async (svg: string, width: number) => {
     const png = await svgToPng(svg, width);

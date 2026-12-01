@@ -42,6 +42,7 @@ const api = {
     cancel: invoke('design:cancel'),
     save: invoke('design:save'),
     png: invoke('design:png'),
+    open: invoke('design:open'),
     onToken: on('design:token'),
   },
   app: { info: invoke('app:info') },
