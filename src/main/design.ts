@@ -187,10 +187,30 @@ export interface GenerateResult { code: string; removed: string[]; raw: string }
 /** Au-delà, la création ne converge plus : aucune page honnête ne dépasse cette taille. */
 const MAX_CHARS = 90000;
 
+/**
+ * Détecte qu'un modèle tourne en rond. Un passage de 240 caractères qui réapparaît deux fois
+ * plus loin dans la réponse n'arrive pas dans du code écrit normalement : c'est une boucle.
+ */
+export function boucle(raw: string): boolean {
+  if (raw.length < 8000) return false;
+  const queue = raw.slice(-240);
+  if (!queue.trim()) return false;
+  let depuis = 0, vus = 0;
+  const avant = raw.slice(0, -240);
+  for (;;) {
+    const i = avant.indexOf(queue, depuis);
+    if (i < 0) break;
+    vus++; depuis = i + 1;
+    if (vus >= 2) return true;
+  }
+  return false;
+}
+
 export async function generate(req: DesignRequest, signal: AbortSignal, onToken: (t: string) => void): Promise<GenerateResult> {
   const { system, user } = buildPrompt(req);
   let raw = '';
   let emballé = false;
+  let vérifié = 0;
   for await (const chunk of providers.chat({
     providerId: req.providerId,
     model: req.model,
@@ -200,9 +220,10 @@ export async function generate(req: DesignRequest, signal: AbortSignal, onToken:
     maxTokens: 16000,
   })) {
     if (chunk.content) { raw += chunk.content; onToken(chunk.content); }
-    // Un modèle qui boucle (souvent sur du base64) produirait pendant vingt minutes sans rien
-    // d'utilisable : on garde ce qui est déjà écrit plutôt que de laisser tourner.
+    // Un modèle qui boucle (base64, ou la même règle CSS répétée) produirait pendant vingt minutes
+    // sans rien d'utilisable : on garde ce qui est déjà écrit plutôt que de laisser tourner.
     if (raw.length > MAX_CHARS) { emballé = true; break; }
+    if (raw.length - vérifié > 1500) { vérifié = raw.length; if (boucle(raw)) { emballé = true; break; } }
     if (chunk.done) break;
   }
   if (!raw.trim()) throw new Error('Le modèle n’a rien renvoyé.');

@@ -220,6 +220,9 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(clean.removed.length >= 4, 'les éléments retirés sont signalés à l’utilisateur');
   ok(!/<iframe/i.test(clean.code) && !/<script/i.test(clean.code), 'cadres imbriqués et scripts distants retirés');
 
+  const motif = '.bottom-bar .x.active .x-icon { background-color: #2563eb; }\n'.repeat(400);
+  ok(design.boucle(motif), 'une création qui tourne en rond est détectée');
+  ok(!design.boucle('<!DOCTYPE html>' + '<p>Une phrase différente à chaque ligne numéro X.</p>\n'.replace('X', '1').repeat(1) + Array.from({ length: 300 }, (_, i) => `<li>Élément numéro ${i} de la liste, avec un libellé propre.</li>`).join('\n')), 'une longue page normale n’est pas prise pour une boucle');
   const b64 = design.sanitize('<img alt="Match" src="data:image/svg+xml;base64,' + 'A'.repeat(900) + '">');
   ok(!/base64/.test(b64.code) && /role="img"/.test(b64.code) && b64.removed.some((r) => /base64/.test(r)), 'image encodée en base64 remplacée par un bloc lisible');
   ok(design.sanitize('<img alt="ok" src="data:image/svg+xml;utf8,<svg/>">').code.includes('<img'), 'petite image en ligne conservée');
