@@ -210,7 +210,8 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
 
   const dirty = '<html><head><link href="https://cdn.test/a.css" rel="stylesheet"><style>@import url(https://f.test/x.css);</style><script src="https://cdn.test/x.js"></script></head><body><img src="https://exemple.test/p.png"><iframe src="https://ailleurs.test"></iframe></body></html>';
   const clean = design.sanitize(dirty);
-  ok(!/https?:/.test(clean.code.replace(/src=""/g, '')), 'aucun appel réseau ne subsiste dans l’aperçu');
+  ok(!/https?:/.test(clean.code), 'aucun appel réseau ne subsiste dans l’aperçu');
+  ok(!/<img/i.test(clean.code) && /role="img"/.test(clean.code), 'image distante remplacée par un bloc, pas d’icône d’image cassée');
   ok(clean.removed.length >= 4, 'les éléments retirés sont signalés à l’utilisateur');
   ok(!/<iframe/i.test(clean.code) && !/<script/i.test(clean.code), 'cadres imbriqués et scripts distants retirés');
 

@@ -65,17 +65,17 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 
 Téléchargez le `.dmg` depuis les [Releases](https://github.com/Andyg971/KronAi/releases), ouvrez-le et glissez **KronAi** dans *Applications*.
 
-L'application n'est pas signée par un certificat Apple payant : macOS la bloque au premier lancement. Deux façons de passer outre.
+L'application n'est pas certifiée par Apple (la notarisation demande un compte développeur payant). Sur macOS récent, **le premier lancement est refusé et le système propose de mettre KronAi à la corbeille**. C'est attendu, et cela ne veut pas dire que le fichier est abîmé.
 
-**Depuis les Réglages** (la voie officielle sur les versions récentes de macOS) : lancez KronAi une première fois, acceptez le refus, puis allez dans *Réglages Système → Confidentialité et sécurité*. En bas de la page, une ligne mentionne KronAi avec un bouton **Ouvrir quand même**. Sur les versions plus anciennes de macOS, un **clic droit sur l'app → Ouvrir** suffit.
-
-**En une commande**, si vous préférez :
+Après l'avoir glissée dans *Applications*, ouvrez le Terminal et lancez cette commande **avant** le premier lancement :
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/KronAi.app
 ```
 
-> Si macOS dit que l'application est **endommagée** et propose de la mettre à la corbeille, c'est que vous avez une version antérieure à la 1.6.1 : sa signature interne était incohérente. Téléchargez la dernière version.
+KronAi s'ouvre ensuite normalement, et la commande n'est à faire qu'une fois par installation. Elle retire la marque « téléchargé depuis Internet » que macOS pose sur le fichier ; c'est exactement ce que fait le bouton *Ouvrir quand même* des Réglages quand il est proposé.
+
+Si vous préférez éviter le Terminal, construisez le `.dmg` vous-même sur votre Mac (voir plus bas) : une application compilée localement n'est pas marquée, et s'ouvre d'un double-clic.
 
 Vous pouvez aussi construire le `.dmg` vous-même sur votre Mac, c'est une seule commande (voir ci-dessous).
 

@@ -23,7 +23,7 @@ const EXAMPLES: Record<Kind, { label: string; prompt: string; format: string }[]
 };
 
 export function DesignPage() {
-  const { toast, model } = useStore();
+  const { toast, model, models } = useStore();
   const [kind, setKind] = useState<Kind>('web');
   const [styles, setStyles] = useState<DesignStyle[]>([]);
   const [styleId, setStyleId] = useState('sobre');
@@ -39,7 +39,13 @@ export function DesignPage() {
   const streamRef = useRef<HTMLPreElement | null>(null);
 
   useEffect(() => { kron.design.styles().then(setStyles).catch(() => {}); }, []);
-  useEffect(() => { if (!engine.model && model) setEngine((e) => (e.model ? e : { ...e, model })); }, [model]);
+  // Le design profite du plus gros modèle installé : celui du chat est souvent le modèle « Rapide ».
+  useEffect(() => {
+    if (engine.providerId !== 'ollama' || engine.model) return;
+    const biggest = [...models].sort((a, b) => b.size - a.size)[0]?.name;
+    const pick = biggest || model;
+    if (pick) setEngine((e) => (e.model ? e : { ...e, model: pick }));
+  }, [models, model]);
   useEffect(() => kron.design.onToken((t: string) => setStream((s) => (s + t).slice(-60000))), []);
   useEffect(() => { streamRef.current?.scrollTo({ top: streamRef.current.scrollHeight }); }, [stream]);
 

@@ -103,9 +103,16 @@ export function sanitize(code: string): { code: string; removed: string[] } {
   strip(/<link\b[^>]*\bhref\s*=\s*["']?https?:[^>]*>/gi, 'feuilles de style distantes');
   strip(/@import\s+url\(["']?https?:[^)]*\)\s*;?/gi, 'polices ou styles importés');
   strip(/<iframe\b[\s\S]*?<\/iframe>/gi, 'cadres imbriqués');
-  if (/\bsrc\s*=\s*["']https?:/i.test(out)) {
-    out = out.replace(/\bsrc\s*=\s*["']https?:[^"']*["']/gi, 'src=""');
-    removed.push('images distantes');
+  // Les images distantes sont remplacées par un bloc gris : vider l'attribut src
+  // laisserait l'icône d'image cassée du navigateur au milieu de la maquette.
+  if (/<img\b[^>]*\bsrc\s*=\s*["']https?:/i.test(out)) {
+    out = out.replace(/<img\b([^>]*)>/gi, (tag, attrs) => {
+      if (!/\bsrc\s*=\s*["']https?:/i.test(attrs)) return tag;
+      const alt = /\balt\s*=\s*["']([^"']*)["']/i.exec(attrs)?.[1] || 'Image';
+      const style = /\bstyle\s*=\s*["']([^"']*)["']/i.exec(attrs)?.[1] || '';
+      return `<div role="img" aria-label="${alt}" style="${style};display:flex;align-items:center;justify-content:center;min-height:160px;width:100%;background:linear-gradient(135deg,#d4d4d8,#e4e4e7);color:#52525b;font:14px system-ui;border-radius:inherit">${alt}</div>`;
+    });
+    removed.push('images distantes (remplacées par un bloc)');
   }
   return { code: out, removed };
 }
