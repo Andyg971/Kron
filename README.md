@@ -119,6 +119,35 @@ Sur Windows, vous pouvez aussi double-cliquer sur **`Lancer KronAi.cmd`** ; sur 
 3. Ouvrez **Chat IA**, choisissez un mode et posez votre question.
 4. Pour que l'IA modifie des fichiers, passez de **Lecture seule** à **Modification** dans la barre du haut. Chaque action sensible vous demandera confirmation.
 
+## Design : maquettes web, écrans mobiles et visuels
+
+La section **Design** fait produire au modèle du code fini — HTML/CSS ou SVG — à partir d'une description en français. Trois modes :
+
+| Mode | Ce que ça produit | Aperçu |
+|---|---|---|
+| **🖼️ Maquette web** | Une page complète en un seul fichier HTML : en-tête, sections, pied de page, responsive. | Rendue en **1280 px**, comme sur un vrai écran, puis réduite pour tenir dans le cadre. Boutons **Ordinateur / Tablette / Mobile** pour vérifier la page aux trois largeurs. |
+| **📱 Écran mobile** | Un écran d'application au format **iPhone (390 × 844)** ou **Android (412 × 915)** : barre d'état, en-tête, contenu qui défile, barre d'onglets, barre d'accueil. Les codes du système sont imposés au modèle (police, hauteurs de barres, Material 3 côté Android, grand titre côté iOS). | Affiché **à la taille réelle, dans un châssis de téléphone**. |
+| **✒️ Visuel SVG** | Logos, jeux d'icônes, bannières, affiches, en vectoriel. | Centré dans le cadre ; export **PNG** possible. |
+
+Le reste s'applique aux trois modes :
+
+- **Charte graphique imposée.** Cinq chartes (Sobre et pro, Sombre technique, Chaleureux, Contrasté, Doux). Chaque rôle de couleur est nommé un par un dans la consigne — fond, cartes, texte, texte secondaire, accent, texte sur accent — sinon un petit modèle invente l'affectation et sort un thème inversé.
+- **Historique des versions.** Chaque création s'ajoute à la suite : `‹ v2/3 ›` pour revenir en arrière. Une retouche ratée ne détruit plus le résultat précédent.
+- **Retouche de l'existant.** Cochez *retoucher l'existant* pour repartir du résultat affiché au lieu de recommencer de zéro.
+- **Ouvrir en grand.** Une fenêtre séparée à taille réelle, sans JavaScript ni accès à l'application.
+- **Vue code**, **Copier**, **Enregistrer** en `.html`, `.svg` ou `.png`.
+- **Modèle de départ** : celui que vous avez réglé pour *Programmation*, pas celui du chat, qui est souvent le modèle « Rapide ».
+
+Un modèle local de 7 à 9 milliards de paramètres donne un résultat correct mais simple, et met plusieurs minutes. Pour du design, une API en ligne fait nettement mieux : voir **Connecteurs IA** plus bas.
+
+### Ce que l'aperçu ne peut pas faire sortir de votre machine
+
+L'aperçu est un cadre **bac à sable** : pas de script, aucun accès à l'application. Avant affichage, KronAi retire du code produit tout ce qui appellerait le réseau — scripts et feuilles de style distants, polices importées, cadres imbriqués, images distantes et images de fond en CSS (remplacées par un bloc gris). Ce qui a été retiré vous est annoncé.
+
+### Quand le modèle s'emballe
+
+Un petit modèle part parfois en boucle : une image encodée en base64 interminable, ou la même règle CSS répétée des centaines de fois. La consigne interdit désormais les images encodées, et KronAi **arrête la création** dès qu'il détecte une répétition ou une réponse démesurée, en gardant ce qui est déjà écrit. Vous pouvez aussi cliquer sur **Arrêter** à tout moment.
+
 ## Reverse engineering avec Ghidra
 
 KronAi ne réimplémente pas Ghidra : il appelle **`support/analyzeHeadless`**, l'analyseur en ligne de commande officiel fourni avec Ghidra, avec un script d'export écrit par KronAi. Rien d'inventé, rien de réseau.
@@ -156,6 +185,8 @@ Les clés sont chiffrées par votre système (Trousseau sur macOS, DPAPI sur Win
 - **Journal** de toutes les actions : `%APPDATA%\KronAi\logs\journal.jsonl`.
 - **Anti-injection** : le contenu des fichiers est traité comme des données, pas comme des ordres. Une commande composée (`; | & >`) n'est jamais auto-approuvée.
 - **Rien ne sort de votre PC** : Ollama est forcé sur `localhost`, la lecture d'URL est bloquée, les serveurs MCP communiquent par stdio (aucun port ouvert) et la télémétrie de Desktop Commander est désactivée.
+- **Aperçus de design isolés** : cadre bac à sable, sans script ni accès à l'application, et tout ce qui appellerait le réseau est retiré du code produit avant affichage.
+- **Clés d'API chiffrées** : les clés des services en ligne sont chiffrées par le système (`safeStorage`) et ne sont jamais transmises à l'interface ni au modèle.
 - **Vos configurations existantes ne sont pas touchées** : KronAi n'écrit ni dans la config d'Ollama ni dans celle de Claude Code.
 
 ## Bon à savoir
