@@ -38,11 +38,12 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 | **Chat IA** | Conversation en streaming, 4 modes (**Rapide**, **Assistant**, **Code**, **Raisonnement**), pièces jointes, rendu Markdown, bouton Arrêter, historique. |
 | **Gestion des modèles** | Liste des modèles installés, téléchargement avec progression, suppression, chargement/déchargement de la mémoire. |
 | **Programmation** | Vous choisissez un dossier projet : l'IA l'explore, **propose un plan, attend votre accord**, puis modifie, build et teste. |
+| **Design** | Maquettes web (HTML/CSS) et visuels SVG — logos, icônes, bannières, affiches. Charte graphique imposée au modèle, aperçu isolé, vue code, retouche de l'existant, export `.html`, `.svg`, `.png`. |
 | **Reverse Engineering** | Analyse de pseudo-code Ghidra/IDA, C/C++ ou assembleur : explication, structures, vulnérabilités, rapport `.md`. |
 | **Explorateur de fichiers** | Navigation en lecture seule dans vos dossiers autorisés, aperçu, « Joindre au chat ». |
 | **Outils MCP** | État des serveurs, liste des outils (activables un par un), **journal des actions avec annulation**. |
 | **Performances** | CPU, RAM, GPU en direct, modèle chargé (répartition CPU/GPU), bouton **Vérifier l'utilisation GPU** (lance un vrai `ollama ps`). |
-| **Paramètres** | Mode d'accès, dossiers autorisés, choix du modèle par mode, serveurs MCP supplémentaires (ex. Ghidra). |
+| **Paramètres** | Mode d'accès, dossiers autorisés, choix du modèle par mode, **connecteurs IA en ligne**, serveurs MCP supplémentaires (ex. Ghidra). |
 
 **Ghidra intégré** : si Ghidra est installé sur votre machine, KronAi le détecte et l'utilise pour décompiler un exécutable (`.exe`, `.dll`, `.so`, `.dylib`…). L'IA elle-même peut interroger le binaire depuis le chat. Voir [Reverse engineering avec Ghidra](#reverse-engineering-avec-ghidra).
 
@@ -125,6 +126,14 @@ KronAi ne réimplémente pas Ghidra : il appelle **`support/analyzeHeadless`**, 
 **L'IA peut s'en servir elle-même.** Dès que Ghidra est détecté, quatre outils en lecture seule sont proposés au modèle dans le chat : `ghidra_analyze`, `ghidra_functions`, `ghidra_decompile` et `ghidra_strings`. Vous pouvez donc demander « analyse ce .exe et dis-moi s'il contacte le réseau ». Ces outils sont limités à vos dossiers autorisés, et le résultat est mis en cache : un binaire n'est analysé qu'une fois.
 
 Vous pouvez toujours coller du pseudo-code venu d'ailleurs (IDA, Hopper, Binary Ninja) dans la zone d'analyse, et ajouter un serveur MCP Ghidra tiers dans *Paramètres → Serveurs MCP*.
+
+## Connecteurs IA : local par défaut, en ligne si vous le décidez
+
+KronAi fonctionne en local avec Ollama, et c'est le réglage de départ. Dans *Paramètres → Connecteurs IA*, vous pouvez ajouter une clé pour Anthropic, OpenAI, Mistral, Groq, OpenRouter, DeepSeek ou n'importe quel service compatible OpenAI. C'est surtout utile pour le Design : un modèle local de 7 à 9 milliards de paramètres produit un résultat correct mais simple, là où un gros modèle en ligne fait nettement mieux.
+
+Ce que cela implique, dit clairement : **tout ce que vous envoyez à un service en ligne quitte votre ordinateur** et suit les conditions de ce service. KronAi le signale dans l'interface dès que le moteur choisi n'est pas local. Tant qu'aucune clé n'est enregistrée, rien ne sort de la machine.
+
+Les clés sont chiffrées par votre système (Trousseau sur macOS, DPAPI sur Windows), restent dans le processus principal, ne sont jamais transmises à l'interface ni à un modèle, et seules les adresses HTTPS sont acceptées. Si votre système ne propose pas de chiffrement, KronAi vous le dit au lieu de le taire.
 
 ## Sécurité
 
