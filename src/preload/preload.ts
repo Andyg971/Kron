@@ -28,6 +28,22 @@ const api = {
   setup: { status: invoke('setup:status'), install: invoke('setup:install'), start: invoke('setup:start'), downloadPage: invoke('setup:download-page'), onEvent: on('setup:event') },
   ghsetup: { plan: invoke('ghsetup:plan'), install: invoke('ghsetup:install'), cancel: invoke('ghsetup:cancel'), onEvent: on('ghsetup:event') },
   update: { check: invoke('update:check'), open: invoke('update:open') },
+  providers: {
+    templates: invoke('providers:templates'),
+    list: invoke('providers:list'),
+    save: invoke('providers:save'),
+    remove: invoke('providers:remove'),
+    test: invoke('providers:test'),
+    keyPage: invoke('providers:key-page'),
+  },
+  design: {
+    styles: invoke('design:styles'),
+    generate: invoke('design:generate'),
+    cancel: invoke('design:cancel'),
+    save: invoke('design:save'),
+    png: invoke('design:png'),
+    onToken: on('design:token'),
+  },
   app: { info: invoke('app:info') },
 };
 

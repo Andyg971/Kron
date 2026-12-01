@@ -31,7 +31,7 @@ try {
   console.log('\n[Interface]');
   await until(() => ev("document.querySelectorAll('nav.nav button').length > 0"));
   await ev("window.__errs=[]; window.addEventListener('error', e => window.__errs.push(String(e.message))); window.addEventListener('unhandledrejection', e => window.__errs.push(String(e.reason)))");
-  ok((await ev("document.querySelectorAll('nav.nav button').length")) === 8, 'les 8 sections sont dans le menu');
+  ok((await ev("document.querySelectorAll('nav.nav button').length")) === 9, 'les 9 sections sont dans le menu');
 
   console.log('\n[Chat : streaming par paquets]');
   const sel = "document.querySelector('.composer textarea')";
@@ -52,13 +52,20 @@ try {
   ok((await ev("document.querySelectorAll('.msg.user').length")) === 1, 'le message utilisateur apparaît une seule fois');
 
   console.log('\n[Navigation et pages chargées à la demande]');
-  const labels = ['Gestion des modèles', 'Reverse Engineering', 'Explorateur de fichiers', 'Outils MCP', 'Performances système', 'Paramètres'];
+  const labels = ['Gestion des modèles', 'Design', 'Reverse Engineering', 'Explorateur de fichiers', 'Outils MCP', 'Performances système', 'Paramètres'];
   for (const l of labels) {
     await ev(`[...document.querySelectorAll('nav.nav button')].find(b => b.textContent.includes(${JSON.stringify(l)})).click()`);
     const shown = await until(() => ev("[...document.querySelector('.content').children].filter((c) => getComputedStyle(c).display !== 'none').map((c) => c.innerText).join('').trim().length > 20"), 10000);
     ok(!!shown, `page « ${l} » affichée`);
   }
   ok(!!(await until(() => ev("document.body.textContent.includes('Ghidra')"), 10000)), 'les réglages mentionnent Ghidra');
+  ok(await ev("document.body.textContent.includes('Connecteurs IA')"), 'les réglages proposent les connecteurs IA');
+
+  console.log('\n[Design : aperçu isolé]');
+  await ev("[...document.querySelectorAll('nav.nav button')].find(b => b.textContent.trim().endsWith('Design')).click()");
+  ok(!!(await until(() => ev("[...document.querySelectorAll('button')].some(b => /Maquette web/.test(b.textContent))"), 10000)), 'la section Design s’ouvre avec ses deux onglets');
+  ok(await ev("[...document.querySelectorAll('button')].some(b => /Visuel SVG/.test(b.textContent))"), 'onglet « Visuel SVG » présent');
+  ok(await ev("[...document.querySelectorAll('select option')].some(o => /Sombre technique|Sobre/.test(o.textContent))"), 'les chartes graphiques sont proposées');
   await ev("[...document.querySelectorAll('nav.nav button')].find(b => b.textContent.includes('Reverse Engineering')).click()");
   ok(!!(await until(() => ev("[...document.querySelectorAll('button')].some((b) => /Installer Ghidra/.test(b.textContent))"), 15000)), 'le bandeau « Installer Ghidra » est proposé quand Ghidra manque');
   const errs = await ev('window.__errs');

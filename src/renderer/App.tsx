@@ -8,13 +8,14 @@ import { ChatPage } from './pages/ChatPage';
 
 // Pages secondaires chargées à la demande : démarrage plus rapide.
 const ModelsPage = lazy(() => import('./pages/ModelsPage').then((m) => ({ default: m.ModelsPage })));
+const DesignPage = lazy(() => import('./pages/DesignPage').then((m) => ({ default: m.DesignPage })));
 const ReversePage = lazy(() => import('./pages/ReversePage').then((m) => ({ default: m.ReversePage })));
 const ExplorerPage = lazy(() => import('./pages/ExplorerPage').then((m) => ({ default: m.ExplorerPage })));
 const McpPage = lazy(() => import('./pages/McpPage').then((m) => ({ default: m.McpPage })));
 const PerformancePage = lazy(() => import('./pages/PerformancePage').then((m) => ({ default: m.PerformancePage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
-export type Section = 'chat' | 'models' | 'code' | 'reverse' | 'explorer' | 'mcp' | 'perf' | 'settings';
+export type Section = 'chat' | 'models' | 'code' | 'design' | 'reverse' | 'explorer' | 'mcp' | 'perf' | 'settings';
 
 interface Store {
   settings: Settings | null;
@@ -39,6 +40,7 @@ const NAV: { id: Section; label: string; ico: string }[] = [
   { id: 'chat', label: 'Chat IA', ico: '💬' },
   { id: 'models', label: 'Gestion des modèles', ico: '🧠' },
   { id: 'code', label: 'Programmation', ico: '⌨️' },
+  { id: 'design', label: 'Design', ico: '🎨' },
   { id: 'reverse', label: 'Reverse Engineering', ico: '🔬' },
   { id: 'explorer', label: 'Explorateur de fichiers', ico: '📁' },
   { id: 'mcp', label: 'Outils MCP', ico: '🔌' },
@@ -190,6 +192,7 @@ export function App() {
             <div style={{ display: section === 'code' ? 'contents' : 'none' }}><ChatPage key={'code:' + navKey.code} active={section === 'code'} mode="code" conversationId={activeConv.code} onConversation={(id) => setActiveConv((a) => ({ ...a, code: id }))} pendingAttach={null} clearAttach={() => {}} /></div>
             <Suspense fallback={null}>
             {section === 'models' && <ModelsPage />}
+            {section === 'design' && <DesignPage />}
             {section === 'reverse' && <ReversePage />}
             {section === 'explorer' && <ExplorerPage />}
             {section === 'mcp' && <McpPage />}

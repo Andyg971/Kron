@@ -13,6 +13,8 @@ import * as system from '../../src/main/system';
 import * as ghSetup from '../../src/main/ghidra-setup';
 import * as update from '../../src/main/update';
 import * as winState from '../../src/main/window-state';
+import * as design from '../../src/main/design';
+import * as providers from '../../src/main/providers';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
@@ -196,6 +198,41 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(evs.some((e) => e.type === 'done') && evs.some((e) => e.message?.aborted), 'interruption de la génération');
   r = await runAgent({ model: 'inexistant:1b' });
   ok(r.conv.messages.at(-1).error, `erreur claire pour modèle absent : « ${r.conv.messages.at(-1).error?.slice(0, 70)}… »`);
+
+  console.log('\n[Design — extraction et nettoyage du code]');
+  const webRaw = 'Voici la maquette :\n\n```html\n<!DOCTYPE html>\n<html><body><h1>Bonjour</h1></body></html>\n```\n\nDis-moi si ça convient.';
+  ok(design.extractCode(webRaw, 'web').startsWith('<!DOCTYPE html>') && design.extractCode(webRaw, 'web').endsWith('</html>'), 'phrases et bloc Markdown retirés autour du HTML');
+  const frag = design.extractCode('<section class="hero"><h1>Titre</h1></section>', 'web');
+  ok(/^<!DOCTYPE html>/.test(frag) && frag.includes('<section'), 'fragment renvoyé par le modèle enveloppé dans une page complète');
+  const svgOut = design.extractCode('Bien sûr !\n<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>\nVoilà.', 'svg');
+  ok(svgOut.startsWith('<svg') && svgOut.endsWith('</svg>'), 'SVG isolé du texte autour');
+
+  const dirty = '<html><head><link href="https://cdn.test/a.css" rel="stylesheet"><style>@import url(https://f.test/x.css);</style><script src="https://cdn.test/x.js"></script></head><body><img src="https://exemple.test/p.png"><iframe src="https://ailleurs.test"></iframe></body></html>';
+  const clean = design.sanitize(dirty);
+  ok(!/https?:/.test(clean.code.replace(/src=""/g, '')), 'aucun appel réseau ne subsiste dans l’aperçu');
+  ok(clean.removed.length >= 4, 'les éléments retirés sont signalés à l’utilisateur');
+  ok(!/<iframe/i.test(clean.code) && !/<script/i.test(clean.code), 'cadres imbriqués et scripts distants retirés');
+
+  const built = design.buildPrompt({ kind: 'web', prompt: 'une page de tarifs', styleId: 'contraste', providerId: 'ollama', model: 'm' });
+  ok(built.system.includes('#ff3d00') && built.system.includes('UN SEUL fichier HTML'), 'la charte et les règles sont imposées au modèle');
+  ok(design.buildPrompt({ kind: 'svg', prompt: 'logo', styleId: 'sobre', providerId: 'ollama', model: 'm' }).system.includes('<svg>'.replace('<svg>', 'viewBox')), 'consignes SVG distinctes des consignes web');
+  const retouche = design.buildPrompt({ kind: 'web', prompt: 'plus aéré', styleId: 'sobre', previous: '<html>ancien</html>', providerId: 'ollama', model: 'm' });
+  ok(retouche.user.includes('ancien'), 'retouche : la version actuelle est transmise au modèle');
+
+  console.log('\n[Connecteurs IA]');
+  ok(providers.list().length === 1 && providers.list()[0].local, 'aucun service en ligne tant que l’utilisateur n’en ajoute pas');
+  let refus = '';
+  try { providers.save({ id: 'x', label: 'X', kind: 'openai', baseUrl: 'http://pas-sur.test/v1', key: 'k' }); } catch (e: any) { refus = e.message; }
+  ok(/HTTPS/.test(refus), 'adresse non HTTPS refusée');
+  providers.save({ id: 'openai', label: 'OpenAI', kind: 'openai', baseUrl: 'https://api.openai.com/v1', key: 'sk-secret-de-test' });
+  const saved = providers.list().find((p) => p.id === 'openai')!;
+  ok(saved.hasKey === true && !JSON.stringify(saved).includes('sk-secret-de-test'), 'la clé n’est jamais transmise à l’interface');
+  const onDisk = fs.readFileSync(path.join(dataDir(), 'providers.json'), 'utf8');
+  ok(onDisk.includes('"plain": true') || !onDisk.includes('sk-secret-de-test'), 'clé chiffrée sur le disque, ou signalée comme non chiffrée');
+  providers.save({ id: 'openai', label: 'OpenAI', kind: 'openai', baseUrl: 'https://api.openai.com/v1' });
+  ok(providers.list().find((p) => p.id === 'openai')!.hasKey, 'modifier l’adresse sans retaper la clé la conserve');
+  ok(!providers.openKeyPage('https://exemple-pirate.test/keys'), 'seules les pages de clé connues peuvent être ouvertes');
+  ok(providers.remove('openai').length === 1, 'suppression du connecteur et de sa clé');
 
   console.log('\n[Taille de la fenêtre mémorisée]');
   const wfile = path.join(dataDir(), 'window.json');

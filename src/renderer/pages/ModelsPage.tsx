@@ -1,17 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { kron, fmtBytes, fmtDate, modelRole } from '../api';
 import { useStore } from '../App';
-import type { PullProgress } from '../../shared/types';
+import type { PullProgress, SystemStats } from '../../shared/types';
 
+// « needGo » : mémoire à prévoir pour faire tourner le modèle confortablement.
 const RECOMMENDED = [
-  { name: 'qwen2.5:3b', role: 'Mode Rapide', size: '≈ 1,9 Go' },
-  { name: 'qwen2.5-coder:7b', role: 'Programmation', size: '≈ 4,7 Go' },
-  { name: 'qwen3:8b', role: 'Raisonnement et calcul', size: '≈ 5,2 Go' },
-  { name: 'deepseek-coder:6.7b', role: 'Reverse engineering', size: '≈ 3,8 Go' },
+  { name: 'qwen2.5:3b', role: 'Mode Rapide', size: '≈ 1,9 Go', needGo: 6 },
+  { name: 'qwen2.5-coder:7b', role: 'Programmation', size: '≈ 4,7 Go', needGo: 10 },
+  { name: 'qwen3:8b', role: 'Raisonnement et calcul', size: '≈ 5,2 Go', needGo: 10 },
+  { name: 'deepseek-coder:6.7b', role: 'Reverse engineering', size: '≈ 3,8 Go', needGo: 8 },
+  { name: 'devstral:24b', role: 'Design et code, le plus capable en local', size: '≈ 14 Go', needGo: 24 },
 ];
 
 export function ModelsPage() {
   const { models, refreshModels, ollama, model, setModel, toast } = useStore();
+  const [sys, setSys] = useState<SystemStats | null>(null);
+  useEffect(() => { kron.system.stats().then(setSys).catch(() => {}); }, []);
+  const ramGo = sys ? Math.round(sys.mem.total / 1e9) : 0;
   const [pulls, setPulls] = useState<Record<string, PullProgress>>({});
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -101,10 +106,23 @@ export function ModelsPage() {
                 <div className="mono">{r.name}</div>
                 <div className="small muted">{r.role} · {r.size}</div>
               </div>
-              {installed.has(r.name) ? <span className="tag ok">installé</span> : pulls[r.name] ? null : <button className="btn sm primary" disabled={!ollama.connected} onClick={() => pull(r.name)}>Télécharger</button>}
+              {installed.has(r.name) ? <span className="tag ok">installé</span> : pulls[r.name] ? null : (
+                <button
+                  className={ramGo && r.needGo > ramGo ? 'btn sm' : 'btn sm primary'}
+                  disabled={!ollama.connected}
+                  title={ramGo && r.needGo > ramGo ? `Ce modèle demande environ ${r.needGo} Go ; cet ordinateur en a ${ramGo}. Il tournera très lentement, voire pas du tout.` : undefined}
+                  onClick={() => {
+                    if (ramGo && r.needGo > ramGo && !window.confirm(`${r.name} demande environ ${r.needGo} Go de mémoire, cet ordinateur en a ${ramGo}.\n\nLe téléchargement fait ${r.size.replace('≈ ', '')} et le modèle risque d’être inutilisable ici.\n\nTélécharger quand même ?`)) return;
+                    pull(r.name);
+                  }}
+                >Télécharger</button>
+              )}
             </div>
           ))}
-          <p className="small muted" style={{ marginBottom: 0 }}>Avec 32 Go de RAM partagés avec la Radeon intégrée, KronAi décharge automatiquement l’ancien modèle quand vous en changez (réglable dans Paramètres).</p>
+          <p className="small muted" style={{ marginBottom: 0 }}>
+            {ramGo ? `Cet ordinateur dispose de ${ramGo} Go de mémoire : comptez environ le double de la taille du modèle pour qu’il tourne à l’aise. ` : ''}
+            KronAi décharge automatiquement l’ancien modèle quand vous en changez (réglable dans Paramètres).
+          </p>
         </div>
         <div className="card">
           <h3>Télécharger un autre modèle</h3>

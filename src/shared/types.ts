@@ -289,6 +289,58 @@ export interface GhidraInstallPlan {
   platform: string;
 }
 
+/** Charte graphique imposée au modèle pour une génération. */
+export interface DesignStyle {
+  id: string;
+  label: string;
+  /** [texte, surfaces, accent, fond, texte secondaire] */
+  palette: string[];
+  font: string;
+  radius: string;
+  note: string;
+}
+
+export interface DesignRequest {
+  kind: 'web' | 'svg';
+  prompt: string;
+  styleId: string;
+  /** Précision libre : « page d'accueil », « logo carré », « bannière 1200x400 »… */
+  format?: string;
+  /** Code actuel, pour une retouche plutôt qu'une nouvelle création. */
+  previous?: string;
+  providerId: string;
+  model: string;
+}
+
+/** Connecteur IA : « ollama » tourne en local, les autres sont des API en ligne. */
+export type ProviderKind = 'ollama' | 'openai' | 'anthropic';
+
+export interface ProviderTemplate {
+  id: string;
+  label: string;
+  kind: ProviderKind;
+  baseUrl: string;
+  keyUrl: string;
+  hint: string;
+}
+
+/** Vue d'un fournisseur côté interface : jamais la clé, seulement le fait qu'elle existe. */
+export interface ProviderInfo {
+  id: string;
+  label: string;
+  kind: ProviderKind;
+  baseUrl: string;
+  hasKey: boolean;
+  /** true quand le système ne sait pas chiffrer : la clé est stockée en clair sur le disque. */
+  keyInClear?: boolean;
+  local: boolean;
+  models: string[];
+  defaultModel: string;
+}
+
+/** Choix du moteur pour une génération : fournisseur + modèle. */
+export interface EngineChoice { providerId: string; model: string }
+
 export interface UpdateInfo {
   current: string;
   latest?: string;

@@ -9,6 +9,8 @@ import * as ghidra from './ghidra';
 import * as setup from './setup';
 import * as ghSetup from './ghidra-setup';
 import * as update from './update';
+import * as providers from './providers';
+import * as design from './design';
 import * as sys from './system';
 import * as fsx from './fsx';
 import { isInsideAllowed } from './security';
@@ -35,6 +37,36 @@ function confirm(req: ConfirmRequest, signal: AbortSignal): Promise<boolean> {
     send('confirm:request', req);
     if (win && !win.isDestroyed()) win.flashFrame(true);
   });
+}
+
+let designRun: AbortController | null = null;
+
+/**
+ * Convertit un SVG en PNG avec une fenêtre invisible.
+ * Le SVG a déjà été nettoyé (ni script ni appel réseau) et la page est verrouillée par une CSP
+ * qui n'autorise rien d'extérieur : la fenêtre ne peut rien charger ni exécuter.
+ */
+async function svgToPng(svg: string, width: number): Promise<Buffer> {
+  const vb = /viewBox\s*=\s*["']([^"']+)["']/i.exec(svg)?.[1]?.trim().split(/[\s,]+/).map(Number);
+  const ratio = vb && vb.length === 4 && vb[2] > 0 ? vb[3] / vb[2] : 1;
+  const w = Math.max(16, Math.min(Math.round(width) || 1200, 4000));
+  const hgt = Math.max(16, Math.min(Math.round(w * ratio), 4000));
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<style>html,body{margin:0;padding:0;background:transparent}svg{display:block;width:${w}px;height:${hgt}px}</style>
+</head><body>${svg}</body></html>`;
+  const off = new BrowserWindow({
+    width: w, height: hgt, show: false, frame: false, transparent: true,
+    webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true, offscreen: true, javascript: false },
+  });
+  try {
+    await off.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    await new Promise((r) => setTimeout(r, 250)); // laisse le rendu se terminer
+    const img = await off.webContents.capturePage();
+    return img.toPNG();
+  } finally {
+    off.destroy();
+  }
 }
 
 function createWindow() {
@@ -227,6 +259,46 @@ function registerIpc() {
   // Mises à jour : simple information + lien vers la Release
   h('update:check', () => update.check());
   h('update:open', (url: string) => update.open(url));
+
+  // ---------- Connecteurs IA (local + API en ligne) ----------
+  h('providers:templates', () => providers.TEMPLATES);
+  h('providers:list', () => providers.list());
+  h('providers:save', (p: any) => providers.save(p));
+  h('providers:remove', (id: string) => providers.remove(id));
+  h('providers:test', (id: string) => providers.test(id));
+  h('providers:key-page', (url: string) => providers.openKeyPage(url));
+
+  // ---------- Section Design ----------
+  h('design:styles', () => design.STYLES);
+  h('design:generate', async (req: any) => {
+    designRun?.abort();
+    designRun = new AbortController();
+    try {
+      return await design.generate(req, designRun.signal, (t) => send('design:token', t));
+    } finally {
+      designRun = null;
+    }
+  });
+  h('design:cancel', () => { designRun?.abort(); designRun = null; });
+  h('design:save', async (defaultName: string, code: string) => {
+    const ext = path.extname(defaultName).slice(1) || 'html';
+    const r = await dialog.showSaveDialog(win!, {
+      defaultPath: path.join(app.getPath('documents'), defaultName),
+      filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+    });
+    if (r.canceled || !r.filePath) return null;
+    return design.write(r.filePath, code);
+  });
+  h('design:png', async (svg: string, width: number) => {
+    const png = await svgToPng(svg, width);
+    const r = await dialog.showSaveDialog(win!, {
+      defaultPath: path.join(app.getPath('documents'), 'design.png'),
+      filters: [{ name: 'PNG', extensions: ['png'] }],
+    });
+    if (r.canceled || !r.filePath) return null;
+    fs.writeFileSync(r.filePath, png);
+    return r.filePath;
+  });
 
   h('app:info', () => setup.appInfo());
 }
