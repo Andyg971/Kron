@@ -300,8 +300,13 @@ export interface DesignStyle {
   note: string;
 }
 
+/** Appareil visé par un écran mobile : les deux systèmes n'ont ni les mêmes tailles ni les mêmes codes. */
+export type MobilePlatform = 'ios' | 'android';
+
 export interface DesignRequest {
-  kind: 'web' | 'svg';
+  kind: 'web' | 'mobile' | 'svg';
+  /** Uniquement pour kind === 'mobile'. */
+  platform?: MobilePlatform;
   prompt: string;
   styleId: string;
   /** Précision libre : « page d'accueil », « logo carré », « bannière 1200x400 »… */

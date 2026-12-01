@@ -220,6 +220,13 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(clean.removed.length >= 4, 'les éléments retirés sont signalés à l’utilisateur');
   ok(!/<iframe/i.test(clean.code) && !/<script/i.test(clean.code), 'cadres imbriqués et scripts distants retirés');
 
+  const mkMobile = (platform: 'ios' | 'android') => design.buildPrompt({ kind: 'mobile', platform, prompt: 'accueil', styleId: 'sobre', providerId: 'ollama', model: 'm' }).system;
+  const ios = mkMobile('ios');
+  const andro = mkMobile('android');
+  ok(/390px sur 844px/.test(ios) && /9:41/.test(ios) && /onglets/.test(ios), 'écran iPhone : taille réelle, barre d’état et barre d’onglets');
+  ok(/412 x 915/.test(andro) && /Roboto/.test(andro) && !/9:41/.test(andro), 'écran Android : Material 3, taille et police propres au système');
+  ok(!/1100px/.test(ios), 'les consignes « page web » ne s’appliquent pas à un écran mobile');
+  ok(design.extractCode('<section>un écran</section>', 'mobile').startsWith('<!DOCTYPE html>'), 'fragment mobile enveloppé dans une page complète');
   const css = design.sanitize('<style>.h{background-image:url("https://exemple.fr/f.jpg")}</style>');
   ok(!/https?:/.test(css.code) && css.removed.some((r) => /fond distantes/.test(r)), 'images de fond distantes neutralisées (aucun appel réseau depuis l’aperçu)');
   const webSys = design.buildPrompt({ kind: 'web', prompt: 'x', styleId: 'sobre', providerId: 'ollama', model: 'm' }).system;

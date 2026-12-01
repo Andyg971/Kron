@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as providers from './providers';
-import type { DesignRequest, DesignStyle } from '../shared/types';
+import type { DesignRequest, DesignStyle, MobilePlatform } from '../shared/types';
+import { PHONES } from '../shared/phones';
 
 /** Chartes toutes faites : couleurs, polices et arrondis cohérents, imposés au modèle. */
 export const STYLES: DesignStyle[] = [
@@ -46,6 +47,42 @@ const WEB_RULES = [
   'Pas de JavaScript, sauf si la demande en exige vraiment.',
 ].map((r) => '- ' + r).join('\n');
 
+/** Codes propres à chaque système : sans ça, un modèle produit une page web dans un cadre étroit. */
+const PLATFORM_RULES: Record<MobilePlatform, string[]> = {
+  ios: [
+    'Cible : iPhone, écran de 390 x 844 points.',
+    'Police : -apple-system, "SF Pro Text", system-ui, sans-serif.',
+    'Barre d\u2019état en haut, haute de 54px : l\u2019heure « 9:41 » à gauche, les icônes réseau/wifi/batterie dessinées en CSS ou en SVG à droite.',
+    'Barre d\u2019onglets en bas, haute de 83px, fond translucide clair, 4 ou 5 onglets avec une icône dessinée et un libellé de 10px ; l\u2019onglet actif prend la couleur d\u2019accent.',
+    'Au ras du bas, la barre d\u2019accueil : un trait arrondi de 134x5px, centré, gris foncé.',
+    'Titre de l\u2019écran en gros et en gras sous la barre d\u2019état (style « Large Title » iOS, 32px).',
+    'Angles des cartes arrondis à 12-16px, séparateurs fins, pas d\u2019ombres marquées.',
+  ],
+  android: [
+    'Cible : téléphone Android, écran de 412 x 915 points.',
+    'Police : Roboto, system-ui, sans-serif.',
+    'Barre d\u2019état en haut, haute de 36px : l\u2019heure à gauche, les icônes réseau/wifi/batterie à droite, en petit.',
+    'Barre de navigation basse (Material 3), haute de 72px : 3 à 5 destinations, icône dans une pastille arrondie colorée pour la destination active, libellé de 12px dessous.',
+    'Au ras du bas, la barre de gestes : un trait arrondi de 108x4px, centré.',
+    'Barre supérieure (top app bar) de 64px avec le titre à gauche, taille 22px.',
+    'Si l\u2019écran s\u2019y prête, un bouton d\u2019action flottant arrondi (56px) posé au-dessus de la barre basse, à droite.',
+    'Angles généreux (16 à 28px), élévations douces, pastilles (chips) arrondies.',
+  ],
+};
+
+const mobileRules = (p: MobilePlatform) => [
+  'Produis UN SEUL fichier HTML complet, autonome, commençant par <!DOCTYPE html>.',
+  'Tout le CSS va dans une balise <style> dans le <head>. Aucun fichier externe, aucune police distante, aucune bibliothèque, aucun CDN.',
+  'Aucune image externe : vignettes, photos et avatars sont des blocs en dégradé, des initiales ou du SVG écrit à la main.',
+  `Le <body> fait exactement ${PHONES[p].w}px sur ${PHONES[p].h}px, sans marge, sans défilement de la page : c\u2019est un écran d\u2019application, pas une page web.`,
+  'Structure : barre d\u2019état, en-tête, zone de contenu qui défile seule (overflow-y:auto, flex:1), barre de navigation basse. Mets le tout dans un conteneur en flex colonne de la hauteur de l\u2019écran.',
+  ...PLATFORM_RULES[p],
+  'Icônes : dessine-les en SVG au trait (24px), jamais d\u2019emoji, jamais de police d\u2019icônes.',
+  'Remplis l\u2019écran de contenu réaliste en français : vrais libellés, chiffres plausibles, 4 à 8 éléments dans les listes. Jamais de « Lorem ipsum ».',
+  'Tailles de texte adaptées au mobile : titres 20 à 32px, texte 15 à 17px, légendes 12 à 13px. Zones tactiles d\u2019au moins 44px de haut.',
+  'Pas de JavaScript.',
+].map((r) => '- ' + r).join('\n');
+
 const SVG_RULES = [
   'Produis UN SEUL élément <svg> complet, autonome, avec un attribut viewBox.',
   'Aucune image externe, aucune police distante : convertis le texte en <text> avec une police générique (sans-serif, serif, monospace).',
@@ -57,16 +94,21 @@ const SVG_RULES = [
 
 export function buildPrompt(req: DesignRequest): { system: string; user: string } {
   const style = STYLES.find((s) => s.id === req.styleId) || STYLES[0];
-  const web = req.kind === 'web';
+  const mobile = req.kind === 'mobile';
+  const platform: MobilePlatform = req.platform === 'android' ? 'android' : 'ios';
+  const svg = req.kind === 'svg';
+  const métier = mobile
+    ? `Tu es designer d'applications mobiles. Tu produis une maquette d'écran ${PHONES[platform].label} finie, crédible, conforme aux usages du système.`
+    : `Tu es un directeur artistique et intégrateur web. Tu produis du ${svg ? 'SVG' : 'HTML/CSS'} fini, propre et élégant.`;
   const system = [
-    `Tu es un directeur artistique et intégrateur web. Tu produis du ${web ? 'HTML/CSS' : 'SVG'} fini, propre et élégant.`,
+    métier,
     '',
     'Règles absolues :',
-    web ? WEB_RULES : SVG_RULES,
+    mobile ? mobileRules(platform) : svg ? SVG_RULES : WEB_RULES,
     '',
     styleBlock(style),
     '',
-    `Réponds UNIQUEMENT par le code ${web ? 'HTML' : 'SVG'}, sans explication avant ou après, sans bloc Markdown.`,
+    `Réponds UNIQUEMENT par le code ${svg ? 'SVG' : 'HTML'}, sans explication avant ou après, sans bloc Markdown.`,
   ].join('\n');
   const user = [
     req.prompt.trim(),
@@ -77,11 +119,11 @@ export function buildPrompt(req: DesignRequest): { system: string; user: string 
 }
 
 /** Isole le code de la réponse : les modèles ajoutent souvent un bloc Markdown ou une phrase. */
-export function extractCode(raw: string, kind: 'web' | 'svg'): string {
+export function extractCode(raw: string, kind: DesignRequest['kind']): string {
   let t = raw.trim();
   const fence = /```(?:html|svg|xml)?\s*\n([\s\S]*?)```/i.exec(t);
   if (fence) t = fence[1].trim();
-  if (kind === 'web') {
+  if (kind !== 'svg') {
     const i = t.search(/<!DOCTYPE html|<html[\s>]/i);
     if (i > 0) t = t.slice(i);
     const end = t.toLowerCase().lastIndexOf('</html>');

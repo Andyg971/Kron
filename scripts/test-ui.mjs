@@ -64,8 +64,14 @@ try {
   ok(await ev("[...document.querySelectorAll('button')].some(b => /Anthropic/.test(b.textContent))"), 'les services en ligne sont proposés à l’ajout');
 
   console.log('\n[Design : aperçu isolé]');
+  // « Ouvrir en grand » passe par le processus principal : une erreur n'est visible nulle part
+  // dans l'interface, d'où ce test qui exerce vraiment l'appel.
+  const opened = await ev("window.kron.design.open('<!DOCTYPE html><html><body><h1>test</h1></body></html>', 900).then(() => 'ok').catch((e) => 'ERREUR: ' + (e && e.message || e))");
+  ok(opened === 'ok', `l’aperçu s’ouvre dans une fenêtre séparée (${opened})`);
+
   await ev("[...document.querySelectorAll('nav.nav button')].find(b => b.textContent.trim().endsWith('Design')).click()");
-  ok(!!(await until(() => ev("[...document.querySelectorAll('button')].some(b => /Maquette web/.test(b.textContent))"), 10000)), 'la section Design s’ouvre avec ses deux onglets');
+  ok(!!(await until(() => ev("[...document.querySelectorAll('button')].some(b => /Maquette web/.test(b.textContent))"), 10000)), 'la section Design s’ouvre');
+  ok(await ev("[...document.querySelectorAll('button')].some(b => /Écran mobile/.test(b.textContent))"), 'l’onglet « Écran mobile » est proposé');
   ok(await ev("[...document.querySelectorAll('button')].some(b => /Visuel SVG/.test(b.textContent))"), 'onglet « Visuel SVG » présent');
   ok(await ev("[...document.querySelectorAll('select option')].some(o => /Sombre technique|Sobre/.test(o.textContent))"), 'les chartes graphiques sont proposées');
   await ev("[...document.querySelectorAll('nav.nav button')].find(b => b.textContent.includes('Reverse Engineering')).click()");

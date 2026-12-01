@@ -223,3 +223,5 @@ label.field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px
 .design-frame { border: 0; border-radius: 6px; background: #fff; box-shadow: 0 10px 34px rgba(0,0,0,.5); display: block; }
 .design-empty { display: grid; place-items: center; text-align: center; color: var(--text-2); }
 .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
+/* Châssis du téléphone : l'écran est rendu à sa taille réelle, comme sur l'appareil. */
+.phone-shell { background: #0b0b0c; box-shadow: 0 16px 48px rgba(0,0,0,.6), inset 0 0 0 1px #2f3036; }

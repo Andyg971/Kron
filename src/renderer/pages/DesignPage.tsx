@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { kron } from '../api';
 import { useStore } from '../App';
 import { EngineSelect } from '../components/EngineSelect';
-import type { DesignStyle, EngineChoice } from '../../shared/types';
+import { pickModel } from '../modelPick';
+import type { DesignStyle, EngineChoice, MobilePlatform } from '../../shared/types';
+import { PHONES } from '../../shared/phones';
 
-type Kind = 'web' | 'svg';
+type Kind = 'web' | 'mobile' | 'svg';
 type View = 'apercu' | 'code';
 
 /** Largeurs d'écran réelles. La maquette est rendue à cette largeur, puis réduite pour tenir
@@ -23,6 +25,13 @@ const EXAMPLES: Record<Kind, { label: string; prompt: string; format: string }[]
     { label: 'Tableau de bord', prompt: 'Tableau de bord d’administration : barre latérale, quatre indicateurs chiffrés, un graphique en barres dessiné en CSS et un tableau des dernières commandes.', format: 'écran d’application' },
     { label: 'Carte produit', prompt: 'Un composant isolé : carte de produit avec image de remplacement, titre, note en étoiles, prix et bouton d’achat.', format: 'composant seul, centré sur la page' },
   ],
+  mobile: [
+    { label: 'Accueil', prompt: 'Écran d’accueil d’une application de sport local : en-tête avec le nom de l’application, un match en direct mis en avant avec sa vignette, des filtres par discipline, une liste d’actualités, une barre d’onglets Accueil / Explorer / Publier / Messages / Profil.', format: 'écran d’accueil' },
+    { label: 'Liste', prompt: 'Écran de liste : résultats de recherche de clubs, champ de recherche en haut, pastilles de filtre, huit clubs avec logo, ville et discipline, et le nombre de résultats.', format: 'écran de liste' },
+    { label: 'Fiche', prompt: 'Fiche détaillée d’un club : bandeau de couverture, nom, ville, trois chiffres clés, onglets Infos / Équipes / Calendrier, et un bouton principal « Suivre ».', format: 'écran de détail' },
+    { label: 'Abonnement', prompt: 'Écran d’abonnement : formule gratuite et formule Premium à 2,99 € par mois, liste des avantages cochés, bouton « Passer à Premium », mention de résiliation.', format: 'écran d’abonnement' },
+    { label: 'Connexion', prompt: 'Écran de connexion : logo, champs e-mail et mot de passe, bouton principal, connexion avec Apple et Google, lien « Créer un compte ».', format: 'écran de connexion' },
+  ],
   svg: [
     { label: 'Logo', prompt: 'Logo géométrique pour un studio nommé AppMaker : un monogramme « A » construit à partir de formes simples, avec le nom en dessous.', format: 'logo carré 512x512' },
     { label: 'Jeu d’icônes', prompt: 'Six icônes au trait dans le même style : maison, dossier, bouclier, graphique, engrenage, utilisateur, alignées sur une grille.', format: 'planche 768x256' },
@@ -32,7 +41,7 @@ const EXAMPLES: Record<Kind, { label: string; prompt: string; format: string }[]
 };
 
 export function DesignPage() {
-  const { toast, model, models } = useStore();
+  const { toast, model, models, settings } = useStore();
   const [kind, setKind] = useState<Kind>('web');
   const [styles, setStyles] = useState<DesignStyle[]>([]);
   const [styleId, setStyleId] = useState('sobre');
@@ -43,10 +52,11 @@ export function DesignPage() {
   const [stream, setStream] = useState('');
   // Historique : chaque création s'ajoute à la suite, on peut revenir en arrière et repartir
   // d'une version précédente — une retouche ratée ne détruit plus le résultat précédent.
-  const [versions, setVersions] = useState<Record<Kind, string[]>>({ web: [], svg: [] });
-  const [vIdx, setVIdx] = useState<Record<Kind, number>>({ web: 0, svg: 0 });
+  const [versions, setVersions] = useState<Record<Kind, string[]>>({ web: [], mobile: [], svg: [] });
+  const [vIdx, setVIdx] = useState<Record<Kind, number>>({ web: 0, mobile: 0, svg: 0 });
   const [view, setView] = useState<View>('apercu');
   const [device, setDevice] = useState<DeviceId>('desk');
+  const [platform, setPlatform] = useState<MobilePlatform>('ios');
   const [keep, setKeep] = useState(false);
   const [editing, setEditing] = useState(true);
   const [pane, setPane] = useState({ w: 900, h: 560 });
@@ -54,13 +64,13 @@ export function DesignPage() {
   const roRef = useRef<ResizeObserver | null>(null);
 
   useEffect(() => { kron.design.styles().then(setStyles).catch(() => {}); }, []);
-  // Le design profite du plus gros modèle installé : celui du chat est souvent le modèle « Rapide ».
+  // Une maquette, c'est du HTML : on reprend le modèle réglé pour « Programmation », pas celui
+  // du chat, qui est souvent le modèle « Rapide » et produit une page pauvre.
   useEffect(() => {
     if (engine.providerId !== 'ollama' || engine.model) return;
-    const biggest = [...models].sort((a, b) => b.size - a.size)[0]?.name;
-    const pick = biggest || model;
+    const pick = pickModel('code', settings, models, model);
     if (pick) setEngine((e) => (e.model ? e : { ...e, model: pick }));
-  }, [models, model]);
+  }, [models, model, settings]);
   useEffect(() => kron.design.onToken((t: string) => setStream((s) => (s + t).slice(-60000))), []);
   useEffect(() => { streamRef.current?.scrollTo({ top: streamRef.current.scrollHeight }); }, [stream]);
 
@@ -89,7 +99,7 @@ export function DesignPage() {
     setBusy(true); setStream(''); setView('apercu');
     try {
       const r = await kron.design.generate({
-        kind, prompt, styleId, format: format.trim() || undefined,
+        kind, platform, prompt, styleId, format: format.trim() || undefined,
         previous: keep && currentCode ? currentCode : undefined,
         providerId: engine.providerId, model: engine.model,
       });
@@ -106,7 +116,7 @@ export function DesignPage() {
   }
 
   async function saveFile() {
-    const name = kind === 'web' ? 'maquette.html' : 'visuel.svg';
+    const name = kind === 'svg' ? 'visuel.svg' : kind === 'mobile' ? 'ecran-mobile.html' : 'maquette.html';
     const p = await kron.design.save(name, currentCode);
     if (p) toast(`Enregistré : ${p}`);
   }
@@ -121,18 +131,22 @@ export function DesignPage() {
   // L'aperçu est isolé : cadre bac à sable, sans scripts ni accès à l'application.
   const preview = useMemo(() => {
     if (!currentCode) return '';
-    if (kind === 'web') return currentCode;
+    if (kind !== 'svg') return currentCode;
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;display:grid;place-items:center;background:#ffffff}svg{max-width:96%;max-height:96%}</style></head><body>${currentCode}</body></html>`;
   }, [currentCode, kind]);
 
   const dev = DEVICES.find((d) => d.id === device) || DEVICES[0];
+  const phone = PHONES[platform];
+  const BEZEL = 10; // épaisseur du châssis dessiné autour de l'écran
   const PAD = 18;
   const availW = Math.max(240, pane.w - PAD * 2);
   const availH = Math.max(240, pane.h - PAD * 2);
-  // Un SVG tient dans le cadre ; une page web est rendue à la largeur de l'écran choisi, puis réduite.
-  const zoom = kind === 'svg' ? 1 : Math.min(1, availW / dev.w);
-  const frameW = kind === 'svg' ? availW : dev.w;
-  const frameH = Math.round(availH / zoom);
+  // Un écran mobile est montré en entier, châssis compris ; une page web est rendue à la largeur
+  // de l'écran choisi puis réduite ; un SVG tient simplement dans le cadre.
+  const phoneZoom = Math.min(1, availW / (phone.w + BEZEL * 2), availH / (phone.h + BEZEL * 2));
+  const zoom = kind === 'mobile' ? phoneZoom : kind === 'svg' ? 1 : Math.min(1, availW / dev.w);
+  const frameW = kind === 'svg' ? availW : kind === 'mobile' ? phone.w : dev.w;
+  const frameH = kind === 'mobile' ? phone.h : Math.round(availH / zoom);
   const showComposer = editing || !currentCode;
 
   return (
@@ -141,6 +155,7 @@ export function DesignPage() {
         <h2>Design</h2>
         <div className="row" style={{ gap: 6 }}>
           <button className={`btn sm ${kind === 'web' ? 'primary' : 'ghost'}`} onClick={() => setKind('web')}>🖼️ Maquette web</button>
+          <button className={`btn sm ${kind === 'mobile' ? 'primary' : 'ghost'}`} onClick={() => setKind('mobile')}>📱 Écran mobile</button>
           <button className={`btn sm ${kind === 'svg' ? 'primary' : 'ghost'}`} onClick={() => setKind('svg')}>✒️ Visuel SVG</button>
         </div>
       </div>
@@ -156,7 +171,7 @@ export function DesignPage() {
           <textarea
             className="input"
             rows={3}
-            placeholder={kind === 'web' ? 'Décrivez la page : à qui elle s’adresse, les sections, le ton…' : 'Décrivez le visuel : logo, icônes, affiche, et ce qu’il doit évoquer…'}
+            placeholder={kind === 'web' ? 'Décrivez la page : à qui elle s’adresse, les sections, le ton…' : kind === 'mobile' ? 'Décrivez l’écran : l’application, ce qu’on y voit, les onglets du bas…' : 'Décrivez le visuel : logo, icônes, affiche, et ce qu’il doit évoquer…'}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
           />
@@ -174,6 +189,13 @@ export function DesignPage() {
             {style && (
               <span className="row" style={{ gap: 4 }} title={style.note}>
                 {[style.colors.bg, style.colors.surface, style.colors.text, style.colors.muted, style.colors.accent].map((c, i) => <span key={i} style={{ width: 18, height: 18, borderRadius: 4, background: c, border: '1px solid var(--line)' }} />)}
+              </span>
+            )}
+            {kind === 'mobile' && (
+              <span className="row" style={{ gap: 4 }}>
+                {(['ios', 'android'] as MobilePlatform[]).map((p) => (
+                  <button key={p} className={`btn sm ${platform === p ? '' : 'ghost'}`} onClick={() => setPlatform(p)} title={`${PHONES[p].w} × ${PHONES[p].h} points`}>{p === 'ios' ? '🍎 iPhone' : '🤖 Android'}</button>
+                ))}
               </span>
             )}
             <input className="input" style={{ maxWidth: 240 }} placeholder="format (ex. logo 512x512)" value={format} onChange={(e) => setFormat(e.target.value)} />
@@ -221,6 +243,12 @@ export function DesignPage() {
                 <button className="btn sm ghost" disabled={at >= list.length - 1} onClick={() => setVIdx((i) => ({ ...i, [kind]: at + 1 }))} title="Version suivante">›</button>
               </>
             )}
+            {kind === 'mobile' && view === 'apercu' && (
+              <>
+                <span className="sep" />
+                <span className="small muted">{phone.label} · {phone.w} × {phone.h}{zoom < 1 ? ` · ${Math.round(zoom * 100)} %` : ''}</span>
+              </>
+            )}
             {kind === 'web' && view === 'apercu' && (
               <>
                 <span className="sep" />
@@ -231,23 +259,34 @@ export function DesignPage() {
               </>
             )}
             <div className="spacer" />
-            {view === 'apercu' && <button className="btn sm" onClick={() => kron.design.open(preview, kind === 'web' ? dev.w : 1000)} title="Ouvre une fenêtre séparée à taille réelle">⤢ Ouvrir en grand</button>}
+            {view === 'apercu' && <button className="btn sm" onClick={() => kron.design.open(preview, kind === 'mobile' ? phone.w + 40 : kind === 'web' ? dev.w : 1000)} title="Ouvre une fenêtre séparée à taille réelle">⤢ Ouvrir en grand</button>}
             <button className="btn sm" onClick={() => { navigator.clipboard.writeText(currentCode); toast('Code copié.'); }}>Copier</button>
-            <button className="btn sm" onClick={saveFile}>💾 {kind === 'web' ? '.html' : '.svg'}</button>
+            <button className="btn sm" onClick={saveFile}>💾 {kind === 'svg' ? '.svg' : '.html'}</button>
             {kind === 'svg' && <button className="btn sm" onClick={savePng}>🖼️ PNG</button>}
           </div>
 
           {view === 'apercu' ? (
-            <div className="design-pane" ref={paneRef}>
-              <div style={{ margin: PAD, width: Math.round(frameW * zoom), height: availH, flex: 'none' }}>
-                <iframe
-                  title="Aperçu"
-                  sandbox=""
-                  srcDoc={preview}
-                  className="design-frame"
-                  style={{ width: frameW, height: frameH, transform: `scale(${zoom})`, transformOrigin: 'top left' }}
-                />
-              </div>
+            <div className="design-pane" ref={paneRef} style={kind === 'mobile' ? { alignItems: 'center' } : undefined}>
+              {kind === 'mobile' ? (
+                <div style={{ margin: PAD, width: Math.round((phone.w + BEZEL * 2) * zoom), height: Math.round((phone.h + BEZEL * 2) * zoom), flex: 'none' }}>
+                  <div
+                    className="phone-shell"
+                    style={{ width: phone.w + BEZEL * 2, height: phone.h + BEZEL * 2, padding: BEZEL, borderRadius: phone.radius + BEZEL, transform: `scale(${zoom})`, transformOrigin: 'top left' }}
+                  >
+                    <iframe title="Aperçu" sandbox="" srcDoc={preview} style={{ width: phone.w, height: phone.h, border: 0, borderRadius: phone.radius, background: '#fff', display: 'block' }} />
+                  </div>
+                </div>
+              ) : (
+                <div style={{ margin: PAD, width: Math.round(frameW * zoom), height: availH, flex: 'none' }}>
+                  <iframe
+                    title="Aperçu"
+                    sandbox=""
+                    srcDoc={preview}
+                    className="design-frame"
+                    style={{ width: frameW, height: frameH, transform: `scale(${zoom})`, transformOrigin: 'top left' }}
+                  />
+                </div>
+              )}
             </div>
           ) : (
             <pre className="mono design-pane" style={{ padding: 12, fontSize: 12, margin: 0, whiteSpace: 'pre-wrap' }}>{currentCode}</pre>
@@ -257,7 +296,7 @@ export function DesignPage() {
         <div className="card design-canvas design-empty">
           <div>
             <p style={{ margin: 0, fontSize: 15 }}>Décrivez ce que vous voulez, puis cliquez sur <strong>Créer</strong>.</p>
-            <p className="small muted" style={{ margin: '6px 0 0' }}>La maquette s’affiche ici, rendue à la largeur d’un vrai écran.</p>
+            <p className="small muted" style={{ margin: '6px 0 0' }}>Le résultat s’affiche ici, à la taille d’un vrai écran.</p>
           </div>
         </div>
       )}
