@@ -226,7 +226,7 @@ export function DesignPage() {
       {busy && (
         <div className="card">
           <div className="small muted" style={{ marginBottom: 6 }}>Génération en cours…</div>
-          <pre ref={streamRef} className="mono" style={{ maxHeight: 120, overflow: 'auto', fontSize: 12, margin: 0 }}>{stream || '…'}</pre>
+          <pre ref={streamRef} className="mono" style={{ maxHeight: 120, overflow: 'auto', fontSize: 12, margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{stream || '…'}</pre>
         </div>
       )}
 

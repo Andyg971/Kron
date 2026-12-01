@@ -36,6 +36,7 @@ const WEB_RULES = [
   'Produis UN SEUL fichier HTML complet, autonome, commençant par <!DOCTYPE html>.',
   'Tout le CSS va dans une balise <style> dans le <head>. Aucun fichier externe, aucune police distante, aucune bibliothèque, aucun CDN.',
   'Aucune image externe : pour les visuels, utilise des blocs colorés, des dégradés ou du SVG écrit à la main.',
+  'Jamais d’URI « data: » ni de base64 : une image encodée est illisible et fait dérailler la génération. Le SVG s’écrit en clair, balise par balise.',
   // Sans ces deux règles, un modèle local produit une colonne de texte géant qui déborde du cadre.
   'Compose la page pour une fenêtre de 1280px de large. Centre le contenu dans un conteneur de 1100px maximum, avec margin-inline:auto et 24px de marge latérale : rien ne doit toucher les bords.',
   'Échelle typographique : <h1> de 36 à 52px, <h2> de 24 à 32px, texte courant 16 à 17px, interligne 1.5. Jamais plus de 56px, jamais de texte qui dépasse la largeur de son conteneur.',
@@ -74,6 +75,7 @@ const mobileRules = (p: MobilePlatform) => [
   'Produis UN SEUL fichier HTML complet, autonome, commençant par <!DOCTYPE html>.',
   'Tout le CSS va dans une balise <style> dans le <head>. Aucun fichier externe, aucune police distante, aucune bibliothèque, aucun CDN.',
   'Aucune image externe : vignettes, photos et avatars sont des blocs en dégradé, des initiales ou du SVG écrit à la main.',
+  'Jamais d’URI « data: » ni de base64 : une image encodée est illisible et fait dérailler la génération. Le SVG s’écrit en clair, balise par balise.',
   `Le <body> fait exactement ${PHONES[p].w}px sur ${PHONES[p].h}px, sans marge, sans défilement de la page : c\u2019est un écran d\u2019application, pas une page web.`,
   'Structure : barre d\u2019état, en-tête, zone de contenu qui défile seule (overflow-y:auto, flex:1), barre de navigation basse. Mets le tout dans un conteneur en flex colonne de la hauteur de l\u2019écran.',
   ...PLATFORM_RULES[p],
@@ -85,7 +87,7 @@ const mobileRules = (p: MobilePlatform) => [
 
 const SVG_RULES = [
   'Produis UN SEUL élément <svg> complet, autonome, avec un attribut viewBox.',
-  'Aucune image externe, aucune police distante : convertis le texte en <text> avec une police générique (sans-serif, serif, monospace).',
+  'Aucune image externe, aucune police distante, jamais d’URI « data: » ni de base64 : convertis le texte en <text> avec une police générique (sans-serif, serif, monospace).',
   'Formes vectorielles uniquement : <path>, <rect>, <circle>, <polygon>, <linearGradient>.',
   'Pas de JavaScript, pas de <foreignObject>.',
   'Dimensions adaptées à l’usage demandé (logo carré, bannière large, affiche en portrait).',
@@ -161,6 +163,16 @@ export function sanitize(code: string): { code: string; removed: string[] } {
     });
     removed.push('images distantes (remplacées par un bloc)');
   }
+  // Un petit modèle part parfois en boucle sur une image encodée en base64 : le bloc est illisible
+  // et casse la mise en page. On le remplace par le même bloc gris que les images distantes.
+  if (/<img\b[^>]*\bsrc\s*=\s*["']data:[^"']{600,}/i.test(out)) {
+    out = out.replace(/<img\b([^>]*)>/gi, (tag, attrs) => {
+      if (!/\bsrc\s*=\s*["']data:[^"']{600,}/i.test(attrs)) return tag;
+      const alt = /\balt\s*=\s*["']([^"']*)["']/i.exec(attrs)?.[1] || 'Image';
+      return `<div role="img" aria-label="${alt}" style="display:flex;align-items:center;justify-content:center;min-height:120px;width:100%;background:linear-gradient(135deg,#d4d4d8,#e4e4e7);color:#52525b;font:14px system-ui;border-radius:inherit">${alt}</div>`;
+    });
+    removed.push('images encodées en base64 (remplacées par un bloc)');
+  }
   // Une feuille de style peut appeler le réseau sans balise : background-image: url(https://…).
   if (/url\(\s*["']?https?:/i.test(out)) {
     out = out.replace(/url\(\s*["']?https?:[^)]*\)/gi, 'none');
@@ -172,9 +184,13 @@ export function sanitize(code: string): { code: string; removed: string[] } {
 export interface GenerateResult { code: string; removed: string[]; raw: string }
 
 /** Génère et renvoie le code au fil de l'eau (événements) puis le résultat nettoyé. */
+/** Au-delà, la création ne converge plus : aucune page honnête ne dépasse cette taille. */
+const MAX_CHARS = 90000;
+
 export async function generate(req: DesignRequest, signal: AbortSignal, onToken: (t: string) => void): Promise<GenerateResult> {
   const { system, user } = buildPrompt(req);
   let raw = '';
+  let emballé = false;
   for await (const chunk of providers.chat({
     providerId: req.providerId,
     model: req.model,
@@ -184,12 +200,16 @@ export async function generate(req: DesignRequest, signal: AbortSignal, onToken:
     maxTokens: 16000,
   })) {
     if (chunk.content) { raw += chunk.content; onToken(chunk.content); }
+    // Un modèle qui boucle (souvent sur du base64) produirait pendant vingt minutes sans rien
+    // d'utilisable : on garde ce qui est déjà écrit plutôt que de laisser tourner.
+    if (raw.length > MAX_CHARS) { emballé = true; break; }
     if (chunk.done) break;
   }
   if (!raw.trim()) throw new Error('Le modèle n’a rien renvoyé.');
   const code = extractCode(raw, req.kind);
   const clean = sanitize(code);
-  return { code: clean.code, removed: clean.removed, raw };
+  const removed = emballé ? [...clean.removed, 'création interrompue : le modèle ne s’arrêtait plus'] : clean.removed;
+  return { code: clean.code, removed, raw };
 }
 
 /** Enregistre la création. Le dossier est choisi par l'utilisateur, pas par le modèle. */

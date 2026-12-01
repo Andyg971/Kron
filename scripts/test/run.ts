@@ -220,6 +220,9 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(clean.removed.length >= 4, 'les éléments retirés sont signalés à l’utilisateur');
   ok(!/<iframe/i.test(clean.code) && !/<script/i.test(clean.code), 'cadres imbriqués et scripts distants retirés');
 
+  const b64 = design.sanitize('<img alt="Match" src="data:image/svg+xml;base64,' + 'A'.repeat(900) + '">');
+  ok(!/base64/.test(b64.code) && /role="img"/.test(b64.code) && b64.removed.some((r) => /base64/.test(r)), 'image encodée en base64 remplacée par un bloc lisible');
+  ok(design.sanitize('<img alt="ok" src="data:image/svg+xml;utf8,<svg/>">').code.includes('<img'), 'petite image en ligne conservée');
   const mkMobile = (platform: 'ios' | 'android') => design.buildPrompt({ kind: 'mobile', platform, prompt: 'accueil', styleId: 'sobre', providerId: 'ollama', model: 'm' }).system;
   const ios = mkMobile('ios');
   const andro = mkMobile('android');
