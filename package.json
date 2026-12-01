@@ -1,6 +1,6 @@
 {
   "name": "kronai",
-  "version": "1.9.1",
+  "version": "1.9.2",
   "description": "KronAi — assistant IA local (Ollama + MCP Desktop Commander + Ghidra)",
   "main": "dist/main.cjs",
   "scripts": {
