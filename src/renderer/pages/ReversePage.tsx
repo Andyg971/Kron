@@ -256,7 +256,7 @@ export function ReversePage() {
           <textarea className="textarea" rows={18} placeholder={'Décompilez un binaire ci-dessus, ou collez ici du pseudo-code Ghidra / IDA…\n\nundefined4 FUN_00401000(int param_1)\n{\n  ...'} value={code} onChange={(e) => { setCode(e.target.value); if (!e.target.value) setFileName(undefined); }} />
           <div className="grid g2" style={{ marginTop: 12 }}>
             {TASKS.map((t) => (
-              <label key={t.id} className="row" style={{ alignItems: 'flex-start', cursor: 'pointer', padding: 8, borderRadius: 8, border: `1px solid ${task === t.id ? 'var(--accent)' : 'var(--line)'}`, background: task === t.id ? 'rgba(245,165,36,.06)' : 'transparent' }}>
+              <label key={t.id} className="row" style={{ alignItems: 'flex-start', cursor: 'pointer', padding: 8, borderRadius: 8, border: `1px solid ${task === t.id ? 'var(--accent)' : 'var(--line)'}`, background: task === t.id ? 'color-mix(in srgb, var(--accent) 8%, transparent)' : 'transparent' }}>
                 <input type="radio" checked={task === t.id} onChange={() => setTask(t.id)} style={{ marginTop: 3 }} />
                 <span><b style={{ fontSize: 13 }}>{t.label}</b><br /><span className="small muted">{t.desc}</span></span>
               </label>

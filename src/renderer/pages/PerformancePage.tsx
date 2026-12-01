@@ -8,7 +8,7 @@ function Spark({ data, max = 100 }: { data: number[]; max?: number }) {
   const pts = data.map((v, i) => `${(i / (data.length - 1)) * w},${h - (Math.min(v, max) / max) * (h - 4) - 2}`).join(' ');
   return (
     <svg className="spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
-      <polyline points={`0,${h} ${pts} ${w},${h}`} fill="rgba(245,165,36,.12)" stroke="none" />
+      <polyline points={`0,${h} ${pts} ${w},${h}`} fill="var(--accent)" fillOpacity=".14" stroke="none" />
       <polyline points={pts} fill="none" stroke="var(--accent)" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
     </svg>
   );
