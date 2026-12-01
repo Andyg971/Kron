@@ -68,6 +68,8 @@ if (Test-Path $claudeJson) {
   $raw = Get-Content $claudeJson -Raw
   if ($raw -match 'desktop-commander') { Ok "Desktop Commander est declare dans Claude Code (.claude.json). KronAi utilise sa propre copie, independante." }
 }
+$elec = Join-Path $PSScriptRoot '..\node_modules\electron\dist\electron.exe'
+if (Test-Path $elec) { Ok "Moteur Electron : present" } else { Warn "Moteur Electron absent (npm bloque son script d'installation). Corrigez avec : node scripts\ensure-electron.mjs" }
 $kron = Join-Path $PSScriptRoot '..\node_modules\@wonderwhy-er\desktop-commander\dist\index.js'
 if (Test-Path $kron) { Ok "Desktop Commander embarque dans KronAi : installe" } else { Warn "Desktop Commander embarque absent : lancez 'npm install' dans le dossier KronAi." }
 

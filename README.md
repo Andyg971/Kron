@@ -100,6 +100,8 @@ npm start        # compile puis ouvre KronAi
 
 Sur Windows, vous pouvez aussi double-cliquer sur **`Lancer KronAi.cmd`** ; sur macOS, sur **`Lancer KronAi.command`**. La fenêtre de console sert à la compilation puis se ferme toute seule dès que KronAi s'ouvre ; elle ne reste visible que si le démarrage échoue, pour afficher l'erreur.
 
+> **« Windows ne trouve pas `node_modules\electron\dist\electron.exe` »** : les versions récentes de npm bloquent le script qui télécharge le moteur Electron (message `npm warn install-scripts`). Les lanceurs et `npm start` le téléchargent désormais eux-mêmes ; à la main : `node scripts/ensure-electron.mjs`.
+
 | Commande | Rôle |
 |---|---|
 | `npm run dev` | Mode développement avec rechargement à chaud (`F12` = outils de développement) |

@@ -83,6 +83,11 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   saveSettings({ mcpServers: loadSettings().mcpServers.filter((m) => m.id !== 'casse') });
   const pk = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8'));
   ok(Array.isArray(build.files) && build.files.includes('!**/*.map'), 'sourcemaps exclues de l’installateur');
+  const ensure = fs.readFileSync(path.join(process.cwd(), 'scripts', 'ensure-electron.mjs'), 'utf8');
+  const cmd = fs.readFileSync(path.join(process.cwd(), 'Lancer KronAi.cmd'), 'utf8');
+  ok(/install\.js/.test(ensure) && /path\.txt/.test(ensure), 'ensure-electron télécharge le moteur quand npm bloque son script postinstall');
+  ok(cmd.indexOf('ensure-electron.mjs') !== -1 && cmd.indexOf('ensure-electron.mjs') < cmd.indexOf('electron.exe'), 'le lanceur Windows vérifie Electron avant de l’ouvrir');
+  ok(/ensure-electron/.test(String(pk.scripts && pk.scripts.start)), 'npm start vérifie Electron');
   ok(build.afterPack === 'scripts/after-pack.cjs' && fs.existsSync(path.join(process.cwd(), 'scripts', 'after-pack.cjs')), 'signature ad-hoc de l’application macOS (sinon macOS la déclare endommagée et la met à la corbeille)');
   ok(!pk.dependencies.systeminformation && !pk.dependencies['@modelcontextprotocol/sdk'], 'dépendances déjà intégrées au bundle non recopiées dans l’installateur');
   ok(!!pk.overrides?.['@wonderwhy-er/desktop-commander']?.['node-forge'], 'versions corrigées forcées pour les dépendances de Desktop Commander');
