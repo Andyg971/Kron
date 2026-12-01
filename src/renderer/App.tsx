@@ -13,9 +13,10 @@ const ReversePage = lazy(() => import('./pages/ReversePage').then((m) => ({ defa
 const ExplorerPage = lazy(() => import('./pages/ExplorerPage').then((m) => ({ default: m.ExplorerPage })));
 const McpPage = lazy(() => import('./pages/McpPage').then((m) => ({ default: m.McpPage })));
 const PerformancePage = lazy(() => import('./pages/PerformancePage').then((m) => ({ default: m.PerformancePage })));
+const ProvidersPage = lazy(() => import('./pages/ProvidersPage').then((m) => ({ default: m.ProvidersPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
-export type Section = 'chat' | 'models' | 'code' | 'design' | 'reverse' | 'explorer' | 'mcp' | 'perf' | 'settings';
+export type Section = 'chat' | 'models' | 'code' | 'design' | 'reverse' | 'explorer' | 'mcp' | 'perf' | 'providers' | 'settings';
 
 interface Store {
   settings: Settings | null;
@@ -45,6 +46,7 @@ const NAV: { id: Section; label: string; ico: string }[] = [
   { id: 'explorer', label: 'Explorateur de fichiers', ico: '📁' },
   { id: 'mcp', label: 'Outils MCP', ico: '🔌' },
   { id: 'perf', label: 'Performances système', ico: '📊' },
+  { id: 'providers', label: 'Connecteurs IA', ico: '🔗' },
   { id: 'settings', label: 'Paramètres', ico: '⚙️' },
 ];
 
@@ -197,6 +199,7 @@ export function App() {
             {section === 'explorer' && <ExplorerPage />}
             {section === 'mcp' && <McpPage />}
             {section === 'perf' && <PerformancePage />}
+            {section === 'providers' && <ProvidersPage />}
             {section === 'settings' && <SettingsPage />}
             </Suspense>
           </div>

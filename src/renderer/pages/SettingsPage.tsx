@@ -1,4 +1,3 @@
-import { ProvidersCard } from '../components/ProvidersCard';
 import { GhidraSetup } from '../components/GhidraSetup';
 import React, { useEffect, useState } from 'react';
 import { kron } from '../api';
@@ -133,8 +132,6 @@ export function SettingsPage() {
           </div>
         </div>
       </div>
-
-      <div style={{ marginBottom: 14 }}><ProvidersCard /></div>
 
       <div className="card" style={{ marginBottom: 14 }}>
         <h3>🧩 Ghidra (reverse engineering)</h3>

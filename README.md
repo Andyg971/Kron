@@ -43,7 +43,8 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 | **Explorateur de fichiers** | Navigation en lecture seule dans vos dossiers autorisés, aperçu, « Joindre au chat ». |
 | **Outils MCP** | État des serveurs, liste des outils (activables un par un), **journal des actions avec annulation**. |
 | **Performances** | CPU, RAM, GPU en direct, modèle chargé (répartition CPU/GPU), bouton **Vérifier l'utilisation GPU** (lance un vrai `ollama ps`). |
-| **Paramètres** | Mode d'accès, dossiers autorisés, choix du modèle par mode, **connecteurs IA en ligne**, serveurs MCP supplémentaires (ex. Ghidra). |
+| **Connecteurs IA** | Ce qui tourne en local (Ollama) et les services en ligne que vous ajoutez : Anthropic, OpenAI, Mistral, Groq, OpenRouter, DeepSeek ou tout service compatible OpenAI. Clés chiffrées par le système. |
+| **Paramètres** | Mode d'accès, dossiers autorisés, choix du modèle par mode, serveurs MCP supplémentaires (ex. Ghidra). |
 
 **Ghidra intégré** : si Ghidra est installé sur votre machine, KronAi le détecte et l'utilise pour décompiler un exécutable (`.exe`, `.dll`, `.so`, `.dylib`…). L'IA elle-même peut interroger le binaire depuis le chat. Voir [Reverse engineering avec Ghidra](#reverse-engineering-avec-ghidra).
 
@@ -129,7 +130,7 @@ Vous pouvez toujours coller du pseudo-code venu d'ailleurs (IDA, Hopper, Binary 
 
 ## Connecteurs IA : local par défaut, en ligne si vous le décidez
 
-KronAi fonctionne en local avec Ollama, et c'est le réglage de départ. Dans *Paramètres → Connecteurs IA*, vous pouvez ajouter une clé pour Anthropic, OpenAI, Mistral, Groq, OpenRouter, DeepSeek ou n'importe quel service compatible OpenAI. C'est surtout utile pour le Design : un modèle local de 7 à 9 milliards de paramètres produit un résultat correct mais simple, là où un gros modèle en ligne fait nettement mieux.
+KronAi fonctionne en local avec Ollama, et c'est le réglage de départ. Dans la section **Connecteurs IA** (dans le menu de gauche, juste au-dessus de *Paramètres*), vous pouvez ajouter une clé pour Anthropic, OpenAI, Mistral, Groq, OpenRouter, DeepSeek ou n'importe quel service compatible OpenAI. C'est surtout utile pour le Design : un modèle local de 7 à 9 milliards de paramètres produit un résultat correct mais simple, là où un gros modèle en ligne fait nettement mieux.
 
 Ce que cela implique, dit clairement : **tout ce que vous envoyez à un service en ligne quitte votre ordinateur** et suit les conditions de ce service. KronAi le signale dans l'interface dès que le moteur choisi n'est pas local. Tant qu'aucune clé n'est enregistrée, rien ne sort de la machine.
 
