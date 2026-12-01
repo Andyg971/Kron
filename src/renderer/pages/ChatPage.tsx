@@ -2,8 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { kron, uid } from '../api';
 import { useStore } from '../App';
 import { Markdown } from '../components/Markdown';
-import type { AgentEvent, ChatMessage, ChatMode, ModelRole, ToolCallRecord } from '../../shared/types';
+import type { ActiveSkill, AgentEvent, ChatMessage, ChatMode, ModelRole, QuotedPassage, SkillInfo, ToolCallRecord } from '../../shared/types';
 import { pickModel } from '../modelPick';
+import { SelectionMenu } from '../components/SelectionMenu';
+import { nextLevel, parseSlash, slashSuggestions } from '../skillsUtil';
 
 interface Props {
   active: boolean;
@@ -40,6 +42,7 @@ function ToolCard({ c }: { c: ToolCallRecord }) {
         <span>{c.status === 'running' || c.status === 'awaiting-confirmation' ? '⏳' : c.status === 'done' ? '✓' : c.status === 'pending' ? '·' : '✕'}</span>
         <span className="name">{c.name}</span>
         <span className="arg">{argSummary(c)}</span>
+        {c.via && <span className="tag" title={`Sortie condensée par ${c.via} pour économiser des tokens`}>{c.via}</span>}
         <span className={`tag ${st.cls}`}>{st.label}</span>
         <span className="muted">{open ? '▾' : '▸'}</span>
       </div>
@@ -54,13 +57,22 @@ function ToolCard({ c }: { c: ToolCallRecord }) {
   );
 }
 
-function MessageView({ m, streaming }: { m: ChatMessage; streaming: boolean }) {
+function MessageView({ m, streaming, onJump }: { m: ChatMessage; streaming: boolean; onJump: (id?: string) => void }) {
   if (m.role === 'tool' || m.role === 'system') return null;
   if (m.role === 'user') {
     return (
-      <div className="msg user">
+      <div className="msg user" data-mid={m.id} data-role="user">
         <div className="avatar">Toi</div>
         <div className="msg-body">
+          {m.quotes?.length ? (
+            <div className="quote-refs">
+              {m.quotes.map((q, i) => (
+                <button key={i} className="quote-ref" title="Aller au passage cité" onClick={() => onJump(q.messageId)}>
+                  <span className="qa">↩</span><span className="qt">{q.text}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
           <div className="bubble"><Markdown text={m.content} /></div>
           {m.attachments?.length ? <div style={{ marginTop: 6 }}>{m.attachments.map((a) => <span key={a.path} className="attach-chip">📎 {a.name} <span className="muted">{Math.round(a.chars / 1000)}k car.</span></span>)}</div> : null}
         </div>
@@ -69,7 +81,7 @@ function MessageView({ m, streaming }: { m: ChatMessage; streaming: boolean }) {
   }
   const empty = !m.content && !m.toolCalls?.length && !m.thinking && !m.error;
   return (
-    <div className="msg assistant">
+    <div className="msg assistant" data-mid={m.id} data-role="assistant">
       <div className="avatar">K</div>
       <div className="msg-body">
         <div className="msg-head">{m.model || 'KronAi'}{m.aborted && <span className="tag warn">interrompu</span>}</div>
@@ -130,6 +142,11 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
   const [preview, setPreview] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
+  const [quotes, setQuotes] = useState<QuotedPassage[]>([]);
+  const [skills, setSkills] = useState<ActiveSkill[]>([]);
+  const [skillList, setSkillList] = useState<SkillInfo[]>([]);
+  const [slashIdx, setSlashIdx] = useState(0);
+  const [slashOff, setSlashOff] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -139,9 +156,13 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
       if (!c) return;
       setMessages(c.messages);
       setProjectFolder(c.projectFolder);
+      setSkills(c.skills || []);
       if (c.mode !== 'code') setChatMode(c.mode);
     });
   }, []);
+
+  // Liste des skills (intégrés + dossier personnel), rafraîchie quand on revient sur le chat.
+  useEffect(() => { if (active) kron.skills.list().then(setSkillList).catch(() => { /* liste indisponible */ }); }, [active]);
 
   useEffect(() => {
     if (pendingAttach) { setAttachments((a) => [...a, pendingAttach]); clearAttach(); }
@@ -214,8 +235,35 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
     if (ta) { ta.style.height = 'auto'; ta.style.height = Math.min(260, ta.scrollHeight) + 'px'; }
   }, [input, preview]);
 
-  async function send(text = input, forcedMode?: ChatMode) {
-    const t = text.trim();
+  function addQuote(q: QuotedPassage) {
+    setQuotes((cur) => (cur.some((c) => c.text === q.text) ? cur : [...cur.slice(-4), q]));
+    window.getSelection()?.removeAllRanges();
+    setTimeout(() => taRef.current?.focus(), 0);
+  }
+
+  /** Faire défiler jusqu'au message d'où vient un passage cité, et le faire clignoter un instant. */
+  function jumpTo(id?: string) {
+    if (!id) return;
+    const el = scrollRef.current?.querySelector<HTMLElement>(`[data-mid="${CSS.escape(id)}"]`);
+    if (!el) return toast('Le message d’origine n’est plus dans cette conversation.', true);
+    stick.current = false;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 1500);
+  }
+
+  async function send(text = input, forcedMode?: ChatMode, opts: { quotes?: QuotedPassage[]; keepDraft?: boolean } = {}) {
+    let t = text.trim();
+    // « /caveman », « /caveman ultra », « /caveman explique X » : active un skill, puis envoie le reste s'il y en a un.
+    let runSkills = skills;
+    const slash = opts.quotes ? null : parseSlash(t, skillList, skills);
+    if (slash) {
+      runSkills = slash.skills;
+      setSkills(slash.skills);
+      toast(slash.message);
+      if (!slash.rest) { setInput(''); setSlashOff(false); return; }
+      t = slash.rest;
+    }
     const runMode = forcedMode ?? chatMode;
     if (forcedMode && mode !== 'code') setChatMode(forcedMode);
     if (!t || runId) return;
@@ -225,11 +273,12 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
     stick.current = true;
     runRef.current = id;
     setRunId(id);
-    setInput('');
-    setPreview(false);
-    const att = attachments;
-    setAttachments([]);
-    await kron.agent.run({ runId: id, conversationId: convId ?? undefined, text: t, model, mode: runMode, projectFolder, attachments: att });
+    if (!opts.keepDraft) { setInput(''); setPreview(false); }
+    const att = opts.keepDraft ? [] : attachments;
+    if (!opts.keepDraft) setAttachments([]);
+    const q = opts.quotes ?? quotes;
+    if (!opts.quotes) setQuotes([]);
+    await kron.agent.run({ runId: id, conversationId: convId ?? undefined, text: t, model, mode: runMode, projectFolder, attachments: att, quotes: q, skills: runSkills });
   }
 
   async function attach() {
@@ -252,6 +301,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
   const caps = models.find((m) => m.name === model)?.capabilities || [];
   const dcOk = mcp.find((m) => m.id === 'desktop-commander')?.state === 'connected';
   const suggestions = mode === 'code' ? SUGGEST_CODE : SUGGEST_CHAT;
+  const slashList = slashOff ? [] : slashSuggestions(input, skillList);
 
   return (
     <div className="chat">
@@ -277,12 +327,49 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
           </div>
         ) : (
           <div className="chat-inner">
-            {messages.map((m) => <MessageView key={m.id} m={m} streaming={m.id === streamingId} />)}
+            {messages.map((m) => <MessageView key={m.id} m={m} streaming={m.id === streamingId} onJump={jumpTo} />)}
           </div>
         )}
       </div>
+      <SelectionMenu container={scrollRef} busy={!!runId} onQuote={addQuote} onAsk={(q, prompt) => send(prompt, undefined, { quotes: [q], keepDraft: true })} />
       <div className="composer-wrap">
         <div className="composer">
+          {slashList.length > 0 && (
+            <div className="slash-pop" role="listbox">
+              {slashList.map((sk, i) => (
+                <button key={sk.id} role="option" aria-selected={i === slashIdx} className={i === slashIdx ? 'on' : ''}
+                  onMouseDown={(e) => { e.preventDefault(); setInput(`/${sk.id} `); setSlashIdx(0); taRef.current?.focus(); }}>
+                  <b>{sk.icon || '🧩'} /{sk.id}</b><span className="muted">{sk.description}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {skills.length > 0 && (
+            <div className="skill-row">
+              {skills.map((a) => {
+                const info = skillList.find((k) => k.id === a.id);
+                const nl = nextLevel(info, a.arg);
+                return (
+                  <span key={a.id} className="skill-chip" title={info?.description}>
+                    <button className="skill-lvl" disabled={!nl} onClick={() => nl && setSkills(skills.map((x) => (x.id === a.id ? { ...x, arg: nl } : x)))}
+                      title={nl ? `Niveau suivant : ${nl}` : undefined}>{info?.icon || '🧩'} {a.id}{a.arg ? ` · ${a.arg}` : ''}</button>
+                    <button onClick={() => setSkills(skills.filter((x) => x.id !== a.id))} title="Désactiver">✕</button>
+                  </span>
+                );
+              })}
+            </div>
+          )}
+          {quotes.length > 0 && (
+            <div className="quote-list">
+              {quotes.map((q, i) => (
+                <div key={i} className="quote-chip">
+                  <span className="qa">↩</span>
+                  <span className="qt" title={q.text} onClick={() => jumpTo(q.messageId)}>{q.text}</span>
+                  <button onClick={() => setQuotes(quotes.filter((_, k) => k !== i))} title="Retirer ce passage">✕</button>
+                </div>
+              ))}
+            </div>
+          )}
           {attachments.length > 0 && (
             <div>{attachments.map((a, i) => <span key={i} className="attach-chip">📎 {a.name}<button onClick={() => setAttachments(attachments.filter((_, k) => k !== i))}>✕</button></span>)}</div>
           )}
@@ -293,8 +380,16 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
               ref={taRef}
               value={input}
               placeholder={mode === 'code' ? 'Décrivez la tâche sur le projet… (Markdown accepté)' : 'Demandez quelque chose à votre IA locale… (Markdown accepté)'}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
+              onChange={(e) => { setInput(e.target.value); setSlashIdx(0); setSlashOff(false); }}
+              onKeyDown={(e) => {
+                if (slashList.length) {
+                  if (e.key === 'ArrowDown') { e.preventDefault(); setSlashIdx((i) => (i + 1) % slashList.length); return; }
+                  if (e.key === 'ArrowUp') { e.preventDefault(); setSlashIdx((i) => (i - 1 + slashList.length) % slashList.length); return; }
+                  if ((e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) || e.key === 'Tab') { e.preventDefault(); setInput(`/${slashList[slashIdx].id} `); setSlashIdx(0); return; }
+                  if (e.key === 'Escape') { e.preventDefault(); setSlashOff(true); return; }
+                }
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
+              }}
               autoFocus
             />
           )}
@@ -316,7 +411,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
             )}
           </div>
         </div>
-        <div className="hint">Entrée pour envoyer · Maj+Entrée pour un saut de ligne · Les actions sensibles vous seront toujours soumises.</div>
+        <div className="hint">Entrée pour envoyer · Maj+Entrée pour un saut de ligne · Sélectionnez du texte d’une réponse puis clic droit pour y répondre · « / » pour les skills (ex. /caveman) · Les actions sensibles vous seront toujours soumises.</div>
       </div>
     </div>
   );

@@ -4,6 +4,8 @@ import path from 'node:path';
 import * as ollama from './ollama';
 import * as mcp from './mcp';
 import * as agent from './agent';
+import * as skills from './skills';
+import * as rtk from './rtk';
 import * as re from './re';
 import * as ghidra from './ghidra';
 import * as setup from './setup';
@@ -186,6 +188,14 @@ function registerIpc() {
   h('conv:get', (id: string) => getConversation(id));
   h('conv:delete', (id: string) => deleteConversation(id));
   h('conv:rename', (id: string, title: string) => { const c = getConversation(id); if (c) { c.title = title; saveConversation(c); } });
+
+  // Skills (/caveman…) et rtk
+  h('skills:list', () => skills.listSkills());
+  h('skills:save', (name: string, description: string, body: string) => skills.saveCustomSkill(name, description, body));
+  h('skills:delete', (name: string) => skills.deleteCustomSkill(name));
+  h('skills:open-folder', () => shell.openPath(skills.skillsFolder()));
+  h('rtk:status', (force?: boolean) => rtk.status(!!force));
+  h('rtk:gain', () => rtk.gain());
 
   // Journal
   h('journal:list', () => readJournal());

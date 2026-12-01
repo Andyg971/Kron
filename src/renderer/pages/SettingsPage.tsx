@@ -1,4 +1,5 @@
 import { GhidraSetup } from '../components/GhidraSetup';
+import { SkillsSettings } from '../components/SkillsSettings';
 import React, { useEffect, useState } from 'react';
 import { kron } from '../api';
 import { useStore } from '../App';
@@ -179,6 +180,8 @@ export function SettingsPage() {
           </details>
         )}
       </div>
+
+      <SkillsSettings />
 
       <div className="card" style={{ marginBottom: 14 }}>
         <h3>🔌 Serveurs MCP</h3>

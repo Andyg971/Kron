@@ -26,6 +26,14 @@ const AUTO_APPROVE: Record<string, string[]> = {
 };
 export const autoApproveDefaults = () => AUTO_APPROVE[process.platform] ?? AUTO_APPROVE.linux;
 
+/** Commandes dont rtk compresse la sortie : la même sous-commande, juste préfixée par « rtk ». */
+export const RTK_DEFAULT_COMMANDS = [
+  'git status', 'git log', 'git diff', 'git show', 'git branch',
+  'docker ps', 'docker images', 'docker logs',
+  'pytest', 'cargo test', 'cargo build', 'cargo clippy', 'go test', 'jest', 'vitest', 'ruff check',
+  'gh pr list', 'gh issue list',
+];
+
 export const DEFAULT_SETTINGS: Settings = {
   ollamaUrl: 'http://127.0.0.1:11434',
   defaultModel: 'qwen2.5-coder:7b',
@@ -49,6 +57,8 @@ export const DEFAULT_SETTINGS: Settings = {
   ghidraPath: '',
   ghidraMaxFunctions: 300,
   ghidraTimeoutSec: 900,
+  useRtk: true,
+  rtkCommands: [...RTK_DEFAULT_COMMANDS],
 };
 
 /** N'accepte qu'une URL Ollama locale : les fichiers ne doivent jamais partir vers un service externe. */
@@ -111,6 +121,7 @@ export function saveSettings(patch: Partial<Settings>): Settings {
   s.maxAgentSteps = Math.max(1, Math.min(100, Math.round(s.maxAgentSteps || 25)));
   s.ghidraMaxFunctions = Math.max(1, Math.min(2000, Math.round(s.ghidraMaxFunctions || 300)));
   s.ghidraTimeoutSec = Math.max(60, Math.min(7200, Math.round(s.ghidraTimeoutSec || 900)));
+  s.rtkCommands = Array.from(new Set((s.rtkCommands || []).map((c) => String(c).trim()).filter(Boolean))).slice(0, 100);
   cached = s;
   fs.writeFileSync(path.join(ensureDir(dataDir()), 'settings.json'), JSON.stringify(s, null, 2));
   return s;

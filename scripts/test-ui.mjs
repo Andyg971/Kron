@@ -51,6 +51,61 @@ try {
   ok(mut < 400, `rendu limité pendant le streaming (${mut} mutations DOM)`);
   ok((await ev("document.querySelectorAll('.msg.user').length")) === 1, 'le message utilisateur apparaît une seule fois');
 
+  console.log('\n[Chat : répondre à un passage sélectionné]');
+  const typeIn = (txt) => ev(`(() => { const t = ${sel}; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, ${JSON.stringify(txt)}); t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  const idle = () => until(() => ev("!document.querySelector('.composer-bar .btn.danger')"), 20000);
+  const selectAndRightClick = () => ev(`(() => { const p = [...document.querySelectorAll('.msg.assistant .md p')].filter((x) => x.textContent.startsWith('Texte de remplissage')).pop(); const tn = p.firstChild; const r = document.createRange(); r.setStart(tn, 0); r.setEnd(tn, 30); const s = getSelection(); s.removeAllRanges(); s.addRange(r); const b = r.getBoundingClientRect(); p.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 5, clientY: b.top + b.height / 2 })); return true; })()`);
+  await idle();
+  await ev("getSelection().removeAllRanges(); document.querySelector('.chat-scroll').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 })); true");
+  ok(!(await ev("!!document.querySelector('.sel-menu')")), 'clic droit sans sélection : pas de menu');
+  await selectAndRightClick();
+  ok(!!(await until(() => ev("!!document.querySelector('.sel-menu')"), 4000)), 'clic droit sur du texte sélectionné : le menu apparaît');
+  ok(await ev("[...document.querySelectorAll('.sel-menu button')].some(b => /Répondre à ce passage/.test(b.textContent)) && [...document.querySelectorAll('.sel-menu button')].some(b => /Expliquer/.test(b.textContent)) && [...document.querySelectorAll('.sel-menu button')].some(b => /Copier/.test(b.textContent))"), 'le menu propose répondre, expliquer et copier');
+  await ev("[...document.querySelectorAll('.sel-menu button')].find(b => /Répondre à ce passage/.test(b.textContent)).click()");
+  ok(!!(await until(() => ev("document.querySelector('.quote-chip .qt')?.textContent.startsWith('Texte de remplissage')"), 4000)), 'le passage cité apparaît au-dessus de la zone de saisie');
+  ok(!(await ev("!!document.querySelector('.sel-menu')")), 'le menu se ferme après le choix');
+  fake.state.requests.length = 0;
+  fake.state.script = [{ content: 'Réponse ciblée.' }];
+  await typeIn('et alors ?');
+  await sleep(150);
+  await ev(`${sel}.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+  ok(!!(await until(() => ev("document.querySelectorAll('.msg.assistant').length === 2 && document.querySelectorAll('.msg.assistant')[1].textContent.includes('Réponse ciblée')"), 20000)), 'la réponse arrive');
+  await idle();
+  const lastUser = fake.state.requests.at(-1)?.messages.filter((m) => m.role === 'user').at(-1)?.content || '';
+  ok(/<quoted_passages>[\s\S]*Texte de remplissage[\s\S]*<\/quoted_passages>\s*et alors \?/.test(lastUser), 'le modèle reçoit le passage cité avec la question');
+  ok(await ev("!!document.querySelector('.msg.user .quote-ref') && !document.querySelector('.composer .quote-chip')"), 'le message affiche le passage cité et la zone de saisie est vidée');
+  await ev("document.querySelector('.msg.user .quote-ref').click()");
+  ok(!!(await until(() => ev("!!document.querySelector('.msg.flash')"), 3000)), 'clic sur le passage cité : retour au message d’origine, mis en évidence');
+  fake.state.script = [{ content: 'Détail.' }];
+  await selectAndRightClick();
+  await until(() => ev("!!document.querySelector('.sel-menu')"), 4000);
+  await ev("[...document.querySelectorAll('.sel-menu button')].find(b => /Expliquer/.test(b.textContent)).click()");
+  ok(!!(await until(() => ev("[...document.querySelectorAll('.msg.user')].some(m => m.textContent.includes('Explique ce passage'))"), 15000)), '« Expliquer ce passage » envoie directement la demande');
+  await idle();
+  ok(/Texte de remplissage/.test(fake.state.requests.at(-1)?.messages.filter((m) => m.role === 'user').at(-1)?.content || ''), 'avec le passage sélectionné');
+
+  console.log('\n[Chat : skills « / »]');
+  await typeIn('/ca');
+  ok(!!(await until(() => ev("document.querySelector('.slash-pop')?.textContent.includes('/caveman')"), 3000)), 'taper « /ca » propose /caveman');
+  const nUser = await ev("document.querySelectorAll('.msg.user').length");
+  await typeIn('/caveman ultra');
+  await sleep(150);
+  await ev(`${sel}.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+  ok(!!(await until(() => ev("document.querySelector('.skill-chip')?.textContent.includes('caveman · ultra')"), 3000)), '« /caveman ultra » active le skill (pastille visible)');
+  ok((await ev("document.querySelectorAll('.msg.user').length")) === nUser, 'la commande elle-même n’est pas envoyée au modèle');
+  fake.state.requests.length = 0;
+  fake.state.script = [{ content: 'ok.' }];
+  await typeIn('salut');
+  await sleep(150);
+  await ev(`${sel}.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+  await until(() => ev("[...document.querySelectorAll('.msg.user')].some(m => m.textContent.trim() === 'salut')"), 15000);
+  await idle();
+  ok(/caveman ultra/.test(fake.state.requests.at(-1)?.messages[0]?.content || ''), 'le prompt envoyé au modèle contient le style caveman');
+  await ev("document.querySelector('.skill-chip .skill-lvl').click()");
+  ok(await until(() => ev("document.querySelector('.skill-chip')?.textContent.includes('caveman · lite')"), 2000), 'clic sur la pastille : niveau suivant');
+  await ev("[...document.querySelectorAll('.skill-chip button')].pop().click()");
+  ok(await until(() => ev("!document.querySelector('.skill-chip')"), 2000), '✕ désactive le skill');
+
   console.log('\n[Navigation et pages chargées à la demande]');
   const labels = ['Gestion des modèles', 'Design', 'Reverse Engineering', 'Explorateur de fichiers', 'Outils MCP', 'Performances système', 'Connecteurs IA', 'Paramètres'];
   for (const l of labels) {
@@ -59,6 +114,8 @@ try {
     ok(!!shown, `page « ${l} » affichée`);
   }
   ok(!!(await until(() => ev("document.body.textContent.includes('Ghidra')"), 10000)), 'les réglages mentionnent Ghidra');
+  ok(await ev("document.body.textContent.includes('Skills (commandes') && document.body.textContent.includes('rtk : sorties de commandes plus courtes')"), 'les réglages présentent les skills et rtk');
+  ok(await ev("[...document.querySelectorAll('.card')].some(c => /rtk non installé|rtk .* détecté|non vérifié/.test(c.textContent))"), 'l’état de rtk est affiché');
   await ev("[...document.querySelectorAll('nav.nav button')].find(b => b.textContent.includes('Connecteurs IA')).click()");
   ok(!!(await until(() => ev("document.body.textContent.includes('Sur votre ordinateur')"), 10000)), 'la section Connecteurs IA s’ouvre, local et en ligne séparés');
   ok(await ev("[...document.querySelectorAll('button')].some(b => /Anthropic/.test(b.textContent))"), 'les services en ligne sont proposés à l’ajout');

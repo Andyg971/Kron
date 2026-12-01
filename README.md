@@ -35,7 +35,7 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 
 | Section | Ce que ça fait |
 |---|---|
-| **Chat IA** | Conversation en streaming, 4 modes (**Rapide**, **Assistant**, **Code**, **Raisonnement**), pièces jointes, rendu Markdown, bouton Arrêter, historique. |
+| **Chat IA** | Conversation en streaming, 4 modes (**Rapide**, **Assistant**, **Code**, **Raisonnement**), pièces jointes, rendu Markdown, bouton Arrêter, historique. **Clic droit sur un passage sélectionné** pour y répondre précisément, **skills `/`** (`/caveman`…) et **rtk** pour économiser des tokens. Voir [Répondre à un passage](#répondre-à-un-passage-sélectionné) et [Skills et rtk](#skills-et-rtk--économiser-des-tokens). |
 | **Gestion des modèles** | Liste des modèles installés, téléchargement avec progression, suppression, chargement/déchargement de la mémoire. |
 | **Programmation** | Vous choisissez un dossier projet : l'IA l'explore, **propose un plan, attend votre accord**, puis modifie, build et teste. |
 | **Design** | Trois modes : **maquette web** (HTML/CSS), **écran mobile** (iPhone 390 × 844 ou Android 412 × 915, barre d'état, barre d'onglets et codes du système), **visuel SVG** (logos, icônes, bannières, affiches). Charte graphique imposée au modèle. L'aperçu rend à la taille d'un vrai écran : la page web en 1280 px réduite pour tenir, l'écran mobile dans un châssis de téléphone. Fenêtre séparée en taille réelle, historique des versions, vue code, retouche de l'existant, export `.html`, `.svg`, `.png`. |
@@ -44,7 +44,7 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 | **Outils MCP** | État des serveurs, liste des outils (activables un par un), **journal des actions avec annulation**. |
 | **Performances** | CPU, RAM, GPU en direct, modèle chargé (répartition CPU/GPU), bouton **Vérifier l'utilisation GPU** (lance un vrai `ollama ps`). |
 | **Connecteurs IA** | Ce qui tourne en local (Ollama) et les services en ligne que vous ajoutez : Anthropic, OpenAI, Mistral, Groq, OpenRouter, DeepSeek ou tout service compatible OpenAI. Clés chiffrées par le système. |
-| **Paramètres** | Mode d'accès, dossiers autorisés, choix du modèle par mode, serveurs MCP supplémentaires (ex. Ghidra). |
+| **Paramètres** | Mode d'accès, dossiers autorisés, choix du modèle par mode, skills et rtk, serveurs MCP supplémentaires (ex. Ghidra). |
 
 **Ghidra intégré** : si Ghidra est installé sur votre machine, KronAi le détecte et l'utilise pour décompiler un exécutable (`.exe`, `.dll`, `.so`, `.dylib`…). L'IA elle-même peut interroger le binaire depuis le chat. Voir [Reverse engineering avec Ghidra](#reverse-engineering-avec-ghidra).
 
@@ -148,6 +148,83 @@ L'aperçu est un cadre **bac à sable** : pas de script, aucun accès à l'appli
 
 Un petit modèle part parfois en boucle : une image encodée en base64 interminable, ou la même règle CSS répétée des centaines de fois. La consigne interdit désormais les images encodées, et KronAi **arrête la création** dès qu'il détecte une répétition ou une réponse démesurée, en gardant ce qui est déjà écrit. Vous pouvez aussi cliquer sur **Arrêter** à tout moment.
 
+## Répondre à un passage sélectionné
+
+Dans une conversation, **sélectionnez du texte** (dans une réponse du modèle ou dans l'un de vos messages) puis **clic droit** : un menu apparaît.
+
+| Choix | Effet |
+|---|---|
+| 💬 **Répondre à ce passage** | Le passage s'ajoute au-dessus de la zone de saisie comme une citation. Vous écrivez votre réponse, le modèle sait exactement de quelles phrases vous parlez. Vous pouvez citer jusqu'à 5 passages. |
+| 🔍 Expliquer · ➕ Développer · 🧹 Reformuler · ✅ Vérifier | Envoi immédiat d'une demande courte portant sur ce seul passage. Votre brouillon en cours n'est pas touché. |
+| 📋 Copier | Copie le passage. |
+
+Dans la conversation, le message envoyé garde la citation affichée ; **un clic dessus** ramène au message d'origine, qui clignote un instant. Le modèle reçoit le passage dans un bloc `<quoted_passages>` placé avant votre texte ; la citation reste dans l'historique de cette question, sans être répétée aux messages suivants. Le texte que vous voyez et ce que vous avez tapé ne sont jamais modifiés.
+
+## Skills et rtk : économiser des tokens
+
+Un modèle local est limité par la vitesse de génération et par la taille du contexte. Deux outils s'attaquent à ça, sans rien changer à la sécurité.
+
+### Skills : tapez `/` dans le chat
+
+Un skill ajoute quelques lignes au prompt de la conversation. La liste s'affiche dès que vous tapez `/`.
+
+| Commande | Effet |
+|---|---|
+| `/caveman` | Active le style télégraphique (niveau `full`). Une seconde fois : le désactive. |
+| `/caveman lite` · `full` · `ultra` | Choisit le niveau. `lite` = concis, `full` = fragments sans politesses, `ultra` = abréviations et flèches. |
+| `/caveman off` | Désactive. |
+| `/caveman explique TCP` | Active puis envoie la suite du message. |
+
+Le skill actif apparaît en pastille au-dessus de la zone de saisie : un clic change de niveau, ✕ le désactive. Il est enregistré avec la conversation.
+
+Garde-fous à tous les niveaux : le code, les commandes, les chemins et les messages d'erreur restent **exacts** ; une négation, un nombre ou un nom de fichier n'est jamais supprimé ; les avertissements de sécurité, les actions destructrices, l'ordre des étapes et les questions posées à l'utilisateur ne sont **jamais** compressés ; la réponse reste dans votre langue.
+
+L'idée vient du projet [caveman](https://github.com/JuliusBrussee/caveman) ; le texte du prompt est propre à KronAi.
+
+#### Ce que ça donne vraiment
+
+Mesuré sur **qwen2.5-coder:7b**, Apple M3 Pro, 5 questions en français (réseau, commande shell, base de données, dépannage npm, écriture de code), `seed` fixe, mode ⚡ Rapide :
+
+| Niveau | Tokens générés | Durée totale | Coût ajouté au prompt |
+|---|---|---|---|
+| sans skill | 1168 | 46,3 s | — |
+| `lite` | 547 (**−53 %**) | 19,9 s (−57 %) | +140 tokens/message |
+| `full` | 181 (**−85 %**) | 7,5 s (−84 %) | +185 tokens/message |
+| `ultra` | 158 (**−86 %**) | 6,7 s (−86 %) | +213 tokens/message |
+
+Reproduisez la mesure chez vous : `npm run bench:caveman` (ou `npm run bench:caveman llama3.1:8b`). Le script lit le prompt directement dans l'application, affiche le début de chaque réponse pour juger la qualité, et exige un Ollama joignable.
+
+À lire avec ces réserves :
+
+- **5 questions, un seul modèle, une seule graine.** C'est un ordre de grandeur, pas un banc d'essai.
+- **Le vrai gain ici, c'est le temps.** En local les tokens ne coûtent rien ; ce sont les 46 s qui deviennent 7,5 s.
+- **Le prompt grossit.** Environ +185 tokens à chaque message en `full`. Sur des réponses déjà très courtes, le skill peut coûter plus qu'il ne rapporte.
+- **`ultra` n'apporte presque rien de plus que `full`** sur ce modèle (une seule réponse sur cinq plus courte), pour un prompt plus long.
+- Les réglages du prompt viennent de cette mesure : la règle de langue a été ajoutée parce que le modèle glissait vers l'anglais, et la consigne « réponse, puis raison, puis étape suivante » a été **retirée** parce qu'elle poussait le modèle à écrire des sections « Pourquoi / Suivant », donc des réponses plus longues.
+
+**Vos propres skills** : *Paramètres → Skills* (nom, description, instructions) ou, à la main, un dossier `<nom>/SKILL.md` dans le dossier `skills` de KronAi (bouton « Ouvrir le dossier des skills »).
+
+```markdown
+---
+name: revue-code
+description: Relit le code et liste les bugs
+---
+Relis le code fourni. Liste les bugs probables par ordre de gravité, avec la ligne concernée.
+```
+
+Limites : 4 000 caractères par skill (un prompt long ralentit le premier token sur CPU), nom en minuscules, chiffres et tirets. KronAi lit uniquement son propre dossier : il ne touche pas à `~/.claude` ni à la configuration d'un autre outil.
+
+### rtk : des sorties de commandes plus courtes
+
+[rtk](https://github.com/rtk-ai/rtk) (*Rust Token Killer*) est un petit programme qui condense la sortie de commandes comme `git status`, `git diff`, les tests ou `docker ps` : erreurs et essentiel gardés, le bruit en moins. Quand le modèle lance une de ces commandes en mode Assistant ou Code, KronAi la passe par rtk et le modèle reçoit un texte bien plus court.
+
+- **KronAi n'installe rien.** S'il trouve `rtk`, il l'utilise ; sinon *Paramètres → rtk* affiche les commandes d'installation à lancer vous-même (`brew install rtk` ou `cargo install --git https://github.com/rtk-ai/rtk`), puis « Revérifier ».
+- **Vérification** : un autre outil, « Rust Type Kit », porte aussi le nom `rtk`. KronAi n'utilise le programme que si `rtk gain` répond, et le dit sinon.
+- **La sécurité ne voit rien de différent** : confirmations, mode lecture seule et liste « auto-approuvées » s'appliquent à la commande **d'origine** ; le journal garde cette commande et note « via rtk ». La carte d'outil porte une pastille `rtk`.
+- **Seules les commandes simples** de la liste sont réécrites : jamais de `|`, `;`, `&`, `>`, `$( )` ni de retour à la ligne. Liste modifiable dans les Paramètres (par défaut : `git status|log|diff|show|branch`, `docker ps|images|logs`, `pytest`, `cargo test|build|clippy`, `go test`, `jest`, `vitest`, `ruff check`, `gh pr|issue list`).
+- La page **Outils MCP** exécute toujours la commande brute. Le bouton « Voir les économies » affiche `rtk gain`.
+- KronAi ne lance jamais `rtk init`, qui modifierait la configuration de Claude Code ou d'autres agents.
+
 ## Reverse engineering avec Ghidra
 
 KronAi ne réimplémente pas Ghidra : il appelle **`support/analyzeHeadless`**, l'analyseur en ligne de commande officiel fourni avec Ghidra, avec un script d'export écrit par KronAi. Rien d'inventé, rien de réseau.
@@ -208,6 +285,8 @@ src/
     mcp.ts       Client MCP officiel (@modelcontextprotocol/sdk), stdio, multi-serveurs
     security.ts  Dossiers autorisés, classification des risques, diff
     agent.ts     Boucle agent : modèle → outils → résultats → modèle
+    skills.ts    Skills « / » (caveman, SKILL.md personnalisés)
+    rtk.ts       Détection et réécriture de commandes via rtk
     journal.ts   Journal, sauvegardes, annulation
     system.ts    CPU/RAM (systeminformation), GPU (WMI sous Windows, ioreg sous macOS)
     re.ts        Reverse engineering (découpage + synthèse)

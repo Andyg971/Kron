@@ -20,6 +20,9 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { dataDir } from '../../src/main/store';
 import { evaluate, matchesAutoApprove } from '../../src/main/security';
+import * as skills from '../../src/main/skills';
+import * as rtk from '../../src/main/rtk';
+import { parseSlash, nextLevel, slashSuggestions } from '../../src/renderer/skillsUtil';
 
 const T = process.env.KRON_TEST_DIR!;
 const ALLOWED = path.join(T, 'allowed');
@@ -433,6 +436,118 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   let refused = '';
   try { await ghidra.analyze({ id: 'g2', binary: path.join(OUTSIDE, 'x.exe') }); } catch (e: any) { refused = e.message; }
   ok(/introuvable|autoris/i.test(refused), 'binaire hors dossiers autorisés refusé par l’analyse');
+
+  console.log('\n[Skills : /caveman et skills personnalisés]');
+  const list = skills.listSkills();
+  ok(list.some((x) => x.id === 'caveman' && x.builtin && x.args?.includes('ultra')), '/caveman est un skill intégré à trois niveaux');
+  ok(/caveman lite/.test(skills.skillPrompt([{ id: 'caveman', arg: 'lite' }])) && /caveman ultra/.test(skills.skillPrompt([{ id: 'caveman', arg: 'ultra' }])), 'le prompt change selon le niveau');
+  ok(/caveman full/.test(skills.skillPrompt([{ id: 'caveman' }])), 'niveau par défaut : full');
+  const cv = skills.skillPrompt([{ id: 'caveman', arg: 'full' }]);
+  ok(/EXACT/.test(cv) && /never compress/i.test(cv), 'code et commandes restent exacts, avertissements jamais compressés');
+  // Mesuré sur qwen2.5-coder:7b : sans ces deux règles, le modèle répondait parfois en anglais et raccourcissait au point de changer le sens.
+  ok(['lite', 'full', 'ultra'].every((l) => { const t = skills.skillPrompt([{ id: 'caveman', arg: l }]); return /user's language/.test(t) && /Never drop a negation, a number/.test(t) && /question you ask the user/.test(t); }), 'à tous les niveaux : langue de l’utilisateur, négations et nombres conservés, questions non compressées');
+  ok(skills.skillPrompt([]) === '' && skills.skillPrompt([{ id: 'inconnu' }]) === '', 'skill inconnu ou liste vide : aucun ajout au prompt');
+  ok(JSON.stringify(skills.sanitizeActive([{ id: 'caveman', arg: 'off' }, { id: 'caveman', arg: 'x' }, { id: 'zzz' }])) === '[{"id":"caveman","arg":"full"}]', 'liste de skills nettoyée (inconnus, doublons, niveau invalide)');
+  ok(skills.saveCustomSkill('revue-code', 'Relit le code', 'Relis le code et liste les bugs.').ok, 'création d’un skill personnalisé');
+  ok(skills.listSkills().some((x) => x.id === 'revue-code' && !x.builtin && x.description === 'Relit le code'), 'le skill personnalisé est listé avec sa description');
+  ok(/SKILL « revue-code »[\s\S]*liste les bugs/.test(skills.skillPrompt([{ id: 'revue-code' }])), 'ses instructions entrent dans le prompt');
+  ok(!skills.saveCustomSkill('../evil', 'x', 'y').ok && !skills.saveCustomSkill('caveman', 'x', 'y').ok && !skills.saveCustomSkill('vide', 'x', '  ').ok && !skills.saveCustomSkill('long', 'x', 'a'.repeat(4001)).ok, 'noms dangereux, nom intégré, instructions vides ou trop longues refusés');
+  ok(!skills.deleteCustomSkill('../x') && skills.deleteCustomSkill('revue-code') && !skills.listSkills().some((x) => x.id === 'revue-code'), 'suppression d’un skill, jamais en dehors du dossier des skills');
+  const md = skills.parseSkillMd('---\nname: demo\ndescription: "Un test"\n---\n\nCorps ici.\n');
+  ok(md.name === 'demo' && md.description === 'Un test' && md.body === 'Corps ici.', 'lecture d’un SKILL.md avec en-tête');
+  ok(skills.parseSkillMd('Juste du texte').body === 'Juste du texte', 'SKILL.md sans en-tête toléré');
+
+  const sl = skills.listSkills();
+  const on = parseSlash('/caveman', sl, []);
+  ok(on?.skills[0]?.arg === 'full' && on.rest === '', '« /caveman » active le niveau full');
+  ok(parseSlash('/caveman', sl, on!.skills)?.skills.length === 0, '« /caveman » une seconde fois le désactive');
+  ok(parseSlash('/caveman ultra', sl, [])?.skills[0]?.arg === 'ultra', '« /caveman ultra » choisit le niveau');
+  ok(parseSlash('/caveman off', sl, on!.skills)?.skills.length === 0, '« /caveman off » désactive');
+  const withText = parseSlash('/caveman lite explique TCP', sl, []);
+  ok(withText?.skills[0]?.arg === 'lite' && withText.rest === 'explique TCP', '« /caveman lite … » active puis envoie la suite du message');
+  ok(parseSlash('/caveman explique TCP', sl, [])?.rest === 'explique TCP', 'sans niveau, le reste du message est conservé');
+  ok(parseSlash('/etc/hosts', sl, []) === null && parseSlash('/inconnu salut', sl, []) === null, 'un chemin ou une commande inconnue reste un message normal');
+  ok(slashSuggestions('/ca', sl).some((x) => x.id === 'caveman') && slashSuggestions('/caveman', sl).length === 0 && slashSuggestions('bonjour', sl).length === 0, 'autocomplétion « / » : seulement pendant la frappe du nom');
+  ok(nextLevel(sl.find((x) => x.id === 'caveman'), 'lite') === 'full' && nextLevel(sl.find((x) => x.id === 'caveman'), 'ultra') === 'lite', 'clic sur la pastille : niveau suivant, en boucle');
+
+  fake.state.requests.length = 0;
+  fake.state.script = [{ content: 'ok.' }];
+  const sk1 = await runAgent({ mode: 'fast', text: 'explique TCP', skills: [{ id: 'caveman', arg: 'ultra' }] });
+  const sys1 = fake.state.requests.at(-1).messages[0].content;
+  ok(/caveman ultra/.test(sys1), 'le skill actif est ajouté au prompt système envoyé au modèle');
+  ok(sk1.conv.skills?.[0]?.arg === 'ultra', 'les skills actifs sont enregistrés avec la conversation');
+  fake.state.script = [{ content: 'ok.' }];
+  await runAgent({ mode: 'fast', text: 'et UDP ?', conversationId: sk1.conv.id });
+  ok(/caveman ultra/.test(fake.state.requests.at(-1).messages[0].content), 'sans nouvelle consigne, la conversation garde ses skills');
+  fake.state.script = [{ content: 'ok.' }];
+  const sk3 = await runAgent({ mode: 'fast', text: 'bonjour', conversationId: sk1.conv.id, skills: [] });
+  ok(!/caveman/.test(fake.state.requests.at(-1).messages[0].content) && sk3.conv.skills?.length === 0, 'skills retirés : le prompt redevient normal');
+
+  console.log('\n[Répondre à un passage sélectionné]');
+  const qb = agent.quotesBlock([{ text: 'phrase un', from: 'assistant' }, { text: 'ma question', from: 'user' }]);
+  ok(/\[1\].*earlier answer.*«phrase un»/.test(qb) && /\[2\].*user's earlier message.*«ma question»/.test(qb), 'le bloc de citations nomme l’origine de chaque passage');
+  ok(agent.quotesBlock([]) === '' && agent.quotesBlock(undefined) === '', 'aucune citation : rien n’est ajouté');
+  const many = agent.sanitizeQuotes(Array.from({ length: 8 }, (_, i) => ({ text: 'x'.repeat(i === 0 ? 5000 : 10) + i })));
+  ok(many.length === 5 && many[0].text.length === 2000, 'au plus 5 passages, 2000 caractères chacun');
+  ok(agent.sanitizeQuotes([{ text: '   ' }, { text: '' }]).length === 0 && agent.sanitizeQuotes('nimporte quoi').length === 0, 'passages vides ou format invalide ignorés');
+  fake.state.requests.length = 0;
+  fake.state.script = [{ content: 'UDP n’établit pas de connexion.' }];
+  const qr = await runAgent({ mode: 'fast', text: 'Pourquoi ?', quotes: [{ text: 'UDP est rapide', messageId: 'm_abc', from: 'assistant' }] });
+  const um = qr.conv.messages.find((m: any) => m.role === 'user');
+  ok(um.quotes?.length === 1 && um.quotes[0].messageId === 'm_abc' && um.content === 'Pourquoi ?', 'le message enregistre le passage cité sans modifier le texte tapé');
+  const sent = fake.state.requests.at(-1).messages.find((m: any) => m.role === 'user').content;
+  ok(/<quoted_passages>[\s\S]*«UDP est rapide»[\s\S]*<\/quoted_passages>\s*Pourquoi \?/.test(sent), 'le modèle reçoit le passage cité puis la question');
+  fake.state.script = [{ content: 'ok.' }];
+  await runAgent({ mode: 'fast', text: 'Et sinon ?', conversationId: qr.conv.id });
+  const histo = fake.state.requests.at(-1).messages.filter((m: any) => m.role === 'user');
+  ok(/«UDP est rapide»/.test(histo[0].content) && !/quoted_passages/.test(histo[1].content), 'la citation reste dans l’historique, mais pas dans les messages suivants');
+
+  console.log('\n[rtk : sorties de commandes condensées]');
+  const D = ['git status', 'git log', 'pytest', 'cargo test'];
+  ok(rtk.rewriteCommand('git status', D) === 'rtk git status', '« git status » → « rtk git status »');
+  ok(rtk.rewriteCommand('git log --oneline -5', D) === 'rtk git log --oneline -5' && rtk.rewriteCommand('pytest -q tests/', D) === 'rtk pytest -q tests/', 'les options sont conservées');
+  ok(rtk.rewriteCommand('git commit -m x', D) === null && rtk.rewriteCommand('ls', D) === null && rtk.rewriteCommand('git statusfoo', D) === null, 'hors liste : jamais réécrit');
+  ok(['git status && rm -rf x', 'git status | head', 'git status > f', 'git status; ls', 'git log $(whoami)', 'git status `id`', 'git status\nls'].every((c) => rtk.rewriteCommand(c, D) === null), 'commande composée, redirigée ou substituée : jamais réécrite');
+  ok(rtk.rewriteCommand('rtk git status', D) === null, 'déjà préfixée : inchangée');
+  ok(rtk.rewriteCommand('git status', D, '/opt/homebrew/bin/rtk', false) === "'/opt/homebrew/bin/rtk' git status", 'chemin absolu de rtk entre guillemets (PATH de l’app ≠ PATH du terminal)');
+  ok(rtk.rewriteCommand('git status', D, "/a b/it's/rtk", false) === "'/a b/it'\\''s/rtk' git status", 'guillemet dans le chemin échappé (zsh/bash)');
+  ok(rtk.rewriteCommand('git status', D, 'C:\\Users\\x y\\rtk.exe', true) === "& 'C:\\Users\\x y\\rtk.exe' git status", 'syntaxe PowerShell sous Windows');
+
+  if (process.platform !== 'win32') {
+    const goodBin = path.join(T, 'fake-rtk-ok'); const badBin = path.join(T, 'fake-rtk-homonyme');
+    fs.mkdirSync(goodBin, { recursive: true }); fs.mkdirSync(badBin, { recursive: true });
+    fs.writeFileSync(path.join(goodBin, 'rtk'), '#!/bin/sh\ncase "$1" in\n  --version) echo "rtk 0.28.2";;\n  gain) echo "Total saved: 1234 tokens";;\n  *) echo "RTK-FILTERED: $*";;\nesac\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(badBin, 'rtk'), '#!/bin/sh\ncase "$1" in\n  --version) echo "rtk 0.1.0";;\n  *) echo "unknown subcommand" >&2; exit 2;;\nesac\n', { mode: 0o755 });
+    const PATH0 = process.env.PATH;
+    process.env.PATH = badBin + path.delimiter + PATH0; rtk.invalidate();
+    const bad = await rtk.status(true);
+    ok(bad.found && !bad.verified && /Rust Type Kit/.test(bad.note || ''), 'l’homonyme « Rust Type Kit » (sans « rtk gain ») est reconnu et refusé');
+    ok(!(await rtk.gain()).ok, '« rtk gain » refusé tant que rtk n’est pas vérifié');
+    process.env.PATH = goodBin + path.delimiter + PATH0; rtk.invalidate();
+    const good = await rtk.status(true);
+    ok(good.found && good.verified && good.version === 'rtk 0.28.2' && good.path === path.join(goodBin, 'rtk'), 'rtk détecté et vérifié (version lue)');
+    ok(/saved/.test((await rtk.gain()).output), '« rtk gain » : économies affichées');
+
+    saveSettings({ accessMode: 'readonly', autoApproveCommands: ['git status', 'echo'], useRtk: true, rtkCommands: ['git status'] });
+    fake.state.requests.length = 0;
+    fake.state.script = [{ tool_calls: [{ name: 'start_process', arguments: { command: 'git status', timeout_ms: 5000 } }] }, { content: 'fait.' }];
+    const rr = await runAgent({ mode: 'chat', text: 'état du dépôt' });
+    const call = rr.tools[0];
+    ok(call.status === 'done' && /RTK-FILTERED: git status/.test(call.result || '') && call.via === 'rtk', 'la commande de l’agent passe par rtk et la carte d’outil l’indique');
+    ok(rr.tools[0].args.command === 'git status', 'la carte et la sécurité gardent la commande d’origine');
+    const last = readJournal().filter((e) => e.tool === 'start_process')[0]!;
+    ok(last.args.command === 'git status' && /\[via rtk\]/.test(last.detail || ''), 'le journal garde la commande d’origine et note « via rtk »');
+    ok(/condensed by rtk/.test(fake.state.requests.at(-1).messages[0].content), 'le modèle est prévenu que certaines sorties sont condensées');
+    const manual = await agent.manualCall('start_process', { command: 'git status', timeout_ms: 5000 }, async () => true);
+    ok(!/RTK-FILTERED/.test(manual.output), 'la page « Outils MCP » exécute toujours la commande brute');
+    saveSettings({ useRtk: false });
+    fake.state.script = [{ tool_calls: [{ name: 'start_process', arguments: { command: 'git status', timeout_ms: 5000 } }] }, { content: 'fait.' }];
+    const off = await runAgent({ mode: 'chat', text: 'état du dépôt' });
+    ok(!/RTK-FILTERED/.test(off.tools[0].result || '') && !off.tools[0].via, 'réglage désactivé : aucune réécriture');
+    ok(!/rtk/.test(fake.state.requests.at(-1).messages[0].content), 'réglage désactivé : le prompt ne mentionne pas rtk');
+    saveSettings({ useRtk: true });
+    process.env.PATH = PATH0; rtk.invalidate();
+  }
 
   await mcp.stopAll();
   srv.close();

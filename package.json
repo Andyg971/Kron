@@ -1,6 +1,6 @@
 {
   "name": "kronai",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "description": "KronAi — assistant IA local (Ollama + MCP Desktop Commander + Ghidra)",
   "main": "dist/main.cjs",
   "scripts": {
@@ -11,6 +11,7 @@
     "dev": "concurrently -k -n vite,main,app \"vite\" \"node scripts/build-main.mjs --watch\" \"wait-on tcp:127.0.0.1:5199 dist/main.cjs && cross-env KRONAI_DEV_URL=http://127.0.0.1:5199 electron .\"",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/test-backend.mjs",
+    "bench:caveman": "node scripts/bench-caveman.mjs",
     "dist": "npm run build && electron-builder --win nsis portable",
     "dist:win": "npm run build && electron-builder --win nsis portable",
     "dist:mac": "npm run build && electron-builder --mac --arm64",

@@ -38,6 +38,10 @@ export interface Settings {
   ghidraMaxFunctions: number;
   /** délai maximum d'une analyse Ghidra, en secondes */
   ghidraTimeoutSec: number;
+  /** passer certaines commandes par rtk (si rtk est installé) pour réduire la sortie envoyée au modèle */
+  useRtk: boolean;
+  /** préfixes de commandes concernées par rtk */
+  rtkCommands: string[];
 }
 
 export type ModelRole = keyof Settings['modeModels'];
@@ -98,6 +102,39 @@ export interface ToolCallRecord {
   result?: string;
   error?: string;
   journalId?: string;
+  /** commande exécutée via un outil d'économie de tokens (ex. « rtk ») */
+  via?: string;
+}
+
+/** Passage sélectionné dans un message, auquel l'utilisateur répond précisément. */
+export interface QuotedPassage {
+  text: string;
+  /** message d'origine (pour retrouver le passage dans la conversation) */
+  messageId?: string;
+  from?: 'assistant' | 'user';
+}
+
+/** Skill activé dans une conversation (ex. /caveman full). */
+export interface ActiveSkill { id: string; arg?: string }
+
+export interface SkillInfo {
+  id: string;
+  name: string;
+  description: string;
+  builtin: boolean;
+  /** valeurs possibles de l'argument (ex. lite | full | ultra) */
+  args?: string[];
+  defaultArg?: string;
+  icon?: string;
+}
+
+export interface RtkStatus {
+  found: boolean;
+  path?: string;
+  version?: string;
+  /** « rtk gain » répond : c'est bien Rust Token Killer et non l'homonyme « Rust Type Kit » */
+  verified: boolean;
+  note?: string;
 }
 
 export interface ChatMessage {
@@ -111,6 +148,8 @@ export interface ChatMessage {
   attachments?: { name: string; path: string; chars: number }[];
   /** contenu des pièces jointes envoyé au modèle (non affiché en entier) */
   attachmentText?: string;
+  /** passages cités auxquels ce message répond */
+  quotes?: QuotedPassage[];
   createdAt: number;
   stats?: { evalCount?: number; evalDurationMs?: number; tokensPerSec?: number };
   aborted?: boolean;
@@ -123,6 +162,8 @@ export interface Conversation {
   mode: ChatMode;
   model: string;
   projectFolder?: string;
+  /** skills actifs dans cette conversation */
+  skills?: ActiveSkill[];
   messages: ChatMessage[];
   createdAt: number;
   updatedAt: number;
