@@ -220,11 +220,38 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(Array.isArray(codeReq.tools) && codeReq.tools.length > 0, `mode Programmation : les outils MCP sont envoyés au modèle (${codeReq.tools?.length || 0})`);
   const codeSys = codeReq.messages[0].content;
   ok(/NEVER answer that you cannot use them/.test(codeSys), 'le prompt interdit au modèle de prétendre qu’il n’a pas accès aux outils');
+  // « utilise Desktop Commander » → le modèle ne voit que read_file, write_file… et répondait
+  // qu'il ne connaissait pas cet outil. Le nom du serveur doit donc figurer dans le prompt.
+  ok(/« Desktop Commander » MCP server/.test(codeSys) && /they mean these tools/.test(codeSys), 'le modèle sait que ses outils SONT « Desktop Commander »');
+  ok(!JSON.stringify(codeReq.tools).includes('Desktop Commander'), 'le nom n’apparaît nulle part dans la liste des outils : c’est bien le prompt qui doit le dire');
   ok(/READ-ONLY still allows reading/.test(codeSys) && /switch to « Modification »/.test(codeSys), 'en lecture seule, le modèle doit nommer la vraie cause, pas inventer un manque d’outils');
   ok(/ask the user to pick one with the 📂 button/.test(codeSys), 'sans dossier de projet, le modèle demande d’en choisir un au lieu d’inventer des chemins');
   fake.state.script = [{ content: 'ok' }];
   await runAgent({ mode: 'fast', text: 'bonjour' });
   ok(!fake.state.requests.at(-1).tools, 'mode Rapide : toujours aucun outil (c’est ce qui le rend rapide)');
+
+  console.log('\n[Modèle natif qui écrit son appel en texte]');
+  // Mesuré sur qwen2.5-coder:7b : « crée le fichier X » lui fait écrire un bloc ```json avec
+  // {"name": "write_file", ...} au lieu d'un appel natif. KronAi doit l'exécuter quand même.
+  saveSettings({ accessMode: 'modify', confirmWrites: false });
+  const cible = path.join(ALLOWED, 'natif-texte.txt');
+  fake.state.script = [
+    { content: 'Je vais créer le fichier.\n\n```json\n{"name": "write_file", "arguments": {"path": ' + JSON.stringify(cible) + ', "content": "bonjour", "mode": "rewrite"}}\n```' },
+    { content: 'Fichier créé.' },
+  ];
+  const txtCall = await runAgent({ mode: 'chat', text: 'crée le fichier' }, [true]);
+  ok(txtCall.tools.length === 1 && txtCall.tools[0].name === 'write_file' && txtCall.tools[0].status === 'done', 'un appel écrit en JSON par un modèle natif est bien exécuté');
+  ok(fs.existsSync(cible) && fs.readFileSync(cible, 'utf8') === 'bonjour', 'le fichier est réellement créé sur le disque');
+
+  // Et l'inverse : du JSON dans une explication ne doit pas déclencher d'outil.
+  fake.state.script = [{ content: 'Voici un exemple de configuration :\n\n```json\n{"name": "mon-projet", "arguments": {"port": 8080}}\n```\n\nVoilà.' }];
+  const faux = await runAgent({ mode: 'chat', text: 'montre-moi un exemple de json' });
+  ok(faux.tools.length === 0, 'un bloc JSON qui ne nomme aucun outil connu n’est pas pris pour un appel');
+
+  fake.state.script = [{ tool_calls: [{ name: 'read_file', arguments: { path: path.join(ALLOWED, 'main.c') } }] }, { content: 'lu' }];
+  const natif = await runAgent({ mode: 'chat', text: 'lis main.c' }, [true]);
+  ok(natif.tools.length === 1 && natif.tools[0].name === 'read_file', 'un appel natif reste prioritaire et fonctionne comme avant');
+  saveSettings({ accessMode: 'readonly', confirmWrites: true });
 
   console.log('\n[Design — extraction et nettoyage du code]');
   const webRaw = 'Voici la maquette :\n\n```html\n<!DOCTYPE html>\n<html><body><h1>Bonjour</h1></body></html>\n```\n\nDis-moi si ça convient.';

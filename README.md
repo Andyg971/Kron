@@ -50,6 +50,10 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 
 **Ghidra intégré** : si Ghidra est installé sur votre machine, KronAi le détecte et l'utilise pour décompiler un exécutable (`.exe`, `.dll`, `.so`, `.dylib`…). L'IA elle-même peut interroger le binaire depuis le chat. Voir [Reverse engineering avec Ghidra](#reverse-engineering-avec-ghidra).
 
+> **« Je ne peux pas utiliser Desktop Commander »** — le modèle ne voit jamais ce nom : il ne reçoit que des noms de fonctions (`read_file`, `write_file`, `start_process`…). Il cherchait donc un outil inexistant et refusait. Le prompt lui dit désormais que ces outils **sont** Desktop Commander.
+>
+> **Appels d'outils écrits en texte** — un modèle annoncé comme compatible « tool calling » ne l'est pas toujours en pratique : `qwen2.5-coder:7b` écrit parfois son appel sous forme de bloc ```json au lieu du format natif. KronAi exécute désormais aussi ces appels-là, au lieu de les ignorer silencieusement.
+
 > **« Je n'ai pas accès à vos fichiers »** — un petit modèle répond parfois cela alors que les outils lui sont bel et bien transmis. C'est une invention de sa part, pas un défaut de connexion : vérifiez dans **Outils MCP** que Desktop Commander est connecté. Le prompt de KronAi lui interdit désormais cette réponse. Pensez aussi au mode d'accès : en **Lecture seule**, l'IA peut tout lire mais ne peut créer aucun fichier — en mode Programmation, un bandeau vous le rappelle, avec un bouton pour basculer.
 
 **Choix automatique du modèle** : chaque mode utilise par défaut le modèle le plus adapté (Rapide → `qwen2.5:3b`, Code → `qwen2.5-coder:7b`, Raisonnement → `qwen3:8b`, Reverse → `deepseek-coder:6.7b`). Modifiable dans les Paramètres.
