@@ -83,6 +83,7 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   saveSettings({ mcpServers: loadSettings().mcpServers.filter((m) => m.id !== 'casse') });
   const pk = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8'));
   ok(Array.isArray(build.files) && build.files.includes('!**/*.map'), 'sourcemaps exclues de l’installateur');
+  ok(build.afterPack === 'scripts/after-pack.cjs' && fs.existsSync(path.join(process.cwd(), 'scripts', 'after-pack.cjs')), 'signature ad-hoc de l’application macOS (sinon macOS la déclare endommagée et la met à la corbeille)');
   ok(!pk.dependencies.systeminformation && !pk.dependencies['@modelcontextprotocol/sdk'], 'dépendances déjà intégrées au bundle non recopiées dans l’installateur');
   ok(!!pk.overrides?.['@wonderwhy-er/desktop-commander']?.['node-forge'], 'versions corrigées forcées pour les dépendances de Desktop Commander');
 

@@ -1,6 +1,6 @@
 {
   "name": "kronai",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "KronAi — assistant IA local (Ollama + MCP Desktop Commander + Ghidra)",
   "main": "dist/main.cjs",
   "scripts": {
@@ -98,7 +98,8 @@
       "title": "KronAi ${version}",
       "artifactName": "KronAi-${version}-arm64.dmg"
     },
-    "asar": false
+    "asar": false,
+    "afterPack": "scripts/after-pack.cjs"
   },
   "overrides": {
     "@wonderwhy-er/desktop-commander": {
