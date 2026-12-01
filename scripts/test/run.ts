@@ -209,6 +209,23 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   r = await runAgent({ model: 'inexistant:1b' });
   ok(r.conv.messages.at(-1).error, `erreur claire pour modèle absent : « ${r.conv.messages.at(-1).error?.slice(0, 70)}… »`);
 
+  console.log('\n[Mode Programmation : les outils sont vraiment transmis]');
+  // Un modèle 7B a répondu « je n'ai pas la capacité d'utiliser le MCP Desktop Commander » alors que
+  // les outils lui étaient transmis : on vérifie l'envoi, et le prompt lui interdit désormais de le dire.
+  saveSettings({ accessMode: 'readonly' });
+  fake.state.requests.length = 0;
+  fake.state.script = [{ content: 'ok' }];
+  await runAgent({ mode: 'code', text: 'programme une app' });
+  const codeReq = fake.state.requests.at(-1);
+  ok(Array.isArray(codeReq.tools) && codeReq.tools.length > 0, `mode Programmation : les outils MCP sont envoyés au modèle (${codeReq.tools?.length || 0})`);
+  const codeSys = codeReq.messages[0].content;
+  ok(/NEVER answer that you cannot use them/.test(codeSys), 'le prompt interdit au modèle de prétendre qu’il n’a pas accès aux outils');
+  ok(/READ-ONLY still allows reading/.test(codeSys) && /switch to « Modification »/.test(codeSys), 'en lecture seule, le modèle doit nommer la vraie cause, pas inventer un manque d’outils');
+  ok(/ask the user to pick one with the 📂 button/.test(codeSys), 'sans dossier de projet, le modèle demande d’en choisir un au lieu d’inventer des chemins');
+  fake.state.script = [{ content: 'ok' }];
+  await runAgent({ mode: 'fast', text: 'bonjour' });
+  ok(!fake.state.requests.at(-1).tools, 'mode Rapide : toujours aucun outil (c’est ce qui le rend rapide)');
+
   console.log('\n[Design — extraction et nettoyage du code]');
   const webRaw = 'Voici la maquette :\n\n```html\n<!DOCTYPE html>\n<html><body><h1>Bonjour</h1></body></html>\n```\n\nDis-moi si ça convient.';
   ok(design.extractCode(webRaw, 'web').startsWith('<!DOCTYPE html>') && design.extractCode(webRaw, 'web').endsWith('</html>'), 'phrases et bloc Markdown retirés autour du HTML');

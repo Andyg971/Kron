@@ -120,6 +120,16 @@ try {
   ok(!!(await until(() => ev("document.body.textContent.includes('Sur votre ordinateur')"), 10000)), 'la section Connecteurs IA s’ouvre, local et en ligne séparés');
   ok(await ev("[...document.querySelectorAll('button')].some(b => /Anthropic/.test(b.textContent))"), 'les services en ligne sont proposés à l’ajout');
 
+  console.log('\n[Programmation : la lecture seule est annoncée]');
+  await ev("[...document.querySelectorAll('nav.nav button')].find(b => b.textContent.includes('Programmation')).click()");
+  ok(!!(await until(() => ev("document.querySelector('.ro-warn')?.textContent.includes('ne pourra ni créer ni modifier')"), 5000)), 'en lecture seule, le mode Programmation prévient que l’IA ne pourra pas écrire');
+  await ev("document.querySelector('.ro-warn button').click()");
+  ok(await until(() => ev("!document.querySelector('.ro-warn')"), 4000), 'le bouton bascule en Modification et le bandeau disparaît');
+  await ev("[...document.querySelectorAll('.topbar .seg button')].find(b => /Lecture seule/.test(b.textContent)).click()");
+  await until(() => ev("!!document.querySelector('.ro-warn')"), 4000);
+  await ev("[...document.querySelectorAll('nav.nav button')].find(b => b.textContent.includes('Chat IA')).click()");
+  await sleep(300);
+
   console.log('\n[Thème clair]');
   ok((await ev("document.documentElement.getAttribute('data-theme')")) === 'dark', 'thème sombre par défaut');
   const darkBg = await ev("getComputedStyle(document.body).backgroundColor");

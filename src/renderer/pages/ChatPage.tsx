@@ -132,7 +132,7 @@ const SUGGEST_CODE = [
 ];
 
 export function ChatPage({ active, mode, conversationId, onConversation, pendingAttach, clearAttach }: Props) {
-  const { model, models, ollama, refreshConversations, settings, toast, mcp, setModel } = useStore();
+  const { model, models, ollama, refreshConversations, settings, saveSettings, toast, mcp, setModel } = useStore();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [convId, setConvId] = useState<string | null>(conversationId);
   const [chatMode, setChatModeState] = useState<ChatMode>(mode === 'code' ? 'code' : savedMode());
@@ -331,6 +331,12 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
           </div>
         )}
       </div>
+      {mode === 'code' && settings?.accessMode === 'readonly' && (
+        <div className="ro-warn">
+          🔒 <b>Lecture seule</b> : l’IA peut lire votre projet mais ne pourra ni créer ni modifier un fichier.
+          <button className="btn sm" onClick={() => saveSettings({ accessMode: 'modify' })}>Passer en Modification</button>
+        </div>
+      )}
       <SelectionMenu container={scrollRef} busy={!!runId} onQuote={addQuote} onAsk={(q, prompt) => send(prompt, undefined, { quotes: [q], keepDraft: true })} />
       <div className="composer-wrap">
         <div className="composer">
