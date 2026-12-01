@@ -79,7 +79,8 @@ const mobileRules = (p: MobilePlatform) => [
   `Le <body> fait exactement ${PHONES[p].w}px sur ${PHONES[p].h}px, sans marge, sans défilement de la page : c\u2019est un écran d\u2019application, pas une page web.`,
   'Structure : barre d\u2019état, en-tête, zone de contenu qui défile seule (overflow-y:auto, flex:1), barre de navigation basse. Mets le tout dans un conteneur en flex colonne de la hauteur de l\u2019écran.',
   ...PLATFORM_RULES[p],
-  'Icônes : dessine-les en SVG au trait (24px), jamais d\u2019emoji, jamais de police d\u2019icônes.',
+  'Icônes : écris chaque <svg> au trait (24px) directement dans le HTML, à sa place. Ne crée jamais une règle CSS par icône ni un background-image par bouton : c\u2019est le moyen le plus sûr de partir en boucle.',
+  'Le CSS reste court : une centaine de lignes suffisent. Écris la feuille de style d\u2019abord, puis le corps de la page, et termine toujours par </style>, </body> et </html>.',
   'Remplis l\u2019écran de contenu réaliste en français : vrais libellés, chiffres plausibles, 4 à 8 éléments dans les listes. Jamais de « Lorem ipsum ».',
   'Tailles de texte adaptées au mobile : titres 20 à 32px, texte 15 à 17px, légendes 12 à 13px. Zones tactiles d\u2019au moins 44px de haut.',
   'Pas de JavaScript.',
@@ -130,6 +131,11 @@ export function extractCode(raw: string, kind: DesignRequest['kind']): string {
     if (i > 0) t = t.slice(i);
     const end = t.toLowerCase().lastIndexOf('</html>');
     if (end > 0) t = t.slice(0, end + 7);
+    // Une réponse coupée laisse des balises ouvertes : sans ça, tout ce qui suit un <style>
+    // non refermé passe pour du CSS et l'aperçu est une page blanche.
+    if ((t.match(/<style\b/gi) || []).length > (t.match(/<\/style>/gi) || []).length) t += '\n</style>';
+    if (/<body[\s>]/i.test(t) && !/<\/body>/i.test(t)) t += '\n</body>';
+    if (/<html[\s>]/i.test(t) && !/<\/html>/i.test(t)) t += '\n</html>';
     // Un modèle qui ne renvoie qu'un fragment : on l'enveloppe plutôt que d'afficher une page vide.
     if (!/<html[\s>]/i.test(t) && /<\w+[\s>]/.test(t)) {
       t = `<!DOCTYPE html>\n<html lang="fr">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>Maquette</title>\n</head>\n<body>\n${t}\n</body>\n</html>`;
@@ -181,6 +187,15 @@ export function sanitize(code: string): { code: string; removed: string[] } {
   return { code: out, removed };
 }
 
+/** Une page dont le corps est vide (modèle coupé en plein CSS) n'affiche qu'un cadre blanc. */
+export function aDuContenu(html: string): boolean {
+  const corps = /<body[^>]*>([\s\S]*)<\/body>/i.exec(html)?.[1] ?? html;
+  const sansStyle = corps.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '');
+  const texte = sansStyle.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  const balises = (sansStyle.match(/<(div|section|header|footer|nav|main|ul|li|p|h[1-6]|button|a|span|img|svg)\b/gi) || []).length;
+  return texte.length >= 20 || balises >= 4;
+}
+
 export interface GenerateResult { code: string; removed: string[]; raw: string }
 
 /** Génère et renvoie le code au fil de l'eau (événements) puis le résultat nettoyé. */
@@ -228,6 +243,13 @@ export async function generate(req: DesignRequest, signal: AbortSignal, onToken:
   }
   if (!raw.trim()) throw new Error('Le modèle n’a rien renvoyé.');
   const code = extractCode(raw, req.kind);
+  if (req.kind !== 'svg' && !aDuContenu(code)) {
+    throw new Error(
+      emballé
+        ? 'Le modèle s’est répété sans jamais écrire l’écran : rien à afficher. Relancez, ou prenez un modèle plus gros (ou un connecteur en ligne, dans la section Connecteurs IA).'
+        : 'Le modèle n’a pas produit de contenu visible. Relancez, ou prenez un modèle plus gros.',
+    );
+  }
   const clean = sanitize(code);
   const removed = emballé ? [...clean.removed, 'création interrompue : le modèle ne s’arrêtait plus'] : clean.removed;
   return { code: clean.code, removed, raw };

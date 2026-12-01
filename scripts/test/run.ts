@@ -220,6 +220,10 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(clean.removed.length >= 4, 'les éléments retirés sont signalés à l’utilisateur');
   ok(!/<iframe/i.test(clean.code) && !/<script/i.test(clean.code), 'cadres imbriqués et scripts distants retirés');
 
+  const coupé = design.extractCode('<!DOCTYPE html><html><head><style>.a{color:red}\n.b{color:blue}', 'mobile');
+  ok(/<\/style>/.test(coupé) && /<\/html>/.test(coupé), 'une réponse coupée est refermée (sinon l’aperçu est une page blanche)');
+  ok(!design.aDuContenu('<!DOCTYPE html><html><head><style>.a{color:red}</style></head><body></body></html>'), 'une page sans contenu visible est repérée');
+  ok(design.aDuContenu('<html><body><header><h1>Accueil</h1></header><p>Trois matchs cette semaine à Bondy.</p></body></html>'), 'une page remplie passe le contrôle');
   const motif = '.bottom-bar .x.active .x-icon { background-color: #2563eb; }\n'.repeat(400);
   ok(design.boucle(motif), 'une création qui tourne en rond est détectée');
   ok(!design.boucle('<!DOCTYPE html>' + '<p>Une phrase différente à chaque ligne numéro X.</p>\n'.replace('X', '1').repeat(1) + Array.from({ length: 300 }, (_, i) => `<li>Élément numéro ${i} de la liste, avec un libellé propre.</li>`).join('\n')), 'une longue page normale n’est pas prise pour une boucle');
