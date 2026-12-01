@@ -8,16 +8,28 @@ import type { DesignRequest, DesignStyle } from '../shared/types';
 
 /** Chartes toutes faites : couleurs, polices et arrondis cohérents, imposés au modèle. */
 export const STYLES: DesignStyle[] = [
-  { id: 'sobre', label: 'Sobre et pro', palette: ['#0f172a', '#1e293b', '#3b82f6', '#f8fafc', '#64748b'], font: 'Inter, system-ui, sans-serif', radius: '10px', note: 'Clair, beaucoup de blanc, bleu discret. Convient aux sites vitrines et aux outils métier.' },
-  { id: 'sombre', label: 'Sombre technique', palette: ['#0b0e14', '#151a23', '#22d3ee', '#e6edf3', '#8b949e'], font: 'Inter, system-ui, sans-serif', radius: '12px', note: 'Fond sombre, accent cyan. Convient aux outils de développement.' },
-  { id: 'chaleureux', label: 'Chaleureux', palette: ['#1c1917', '#292524', '#f97316', '#fffbf5', '#a8a29e'], font: 'Georgia, serif', radius: '16px', note: 'Tons terre et orange, titres en serif. Convient aux marques artisanales.' },
-  { id: 'contraste', label: 'Contrasté', palette: ['#000000', '#ffffff', '#ff3d00', '#f5f5f5', '#737373'], font: '"Archivo", Helvetica, sans-serif', radius: '0px', note: 'Noir et blanc, rouge signal, angles droits. Convient aux affiches et aux portfolios.' },
-  { id: 'pastel', label: 'Doux', palette: ['#3f3d56', '#6c63ff', '#ffb8b8', '#fdfdff', '#9e9cb5'], font: '"Nunito", system-ui, sans-serif', radius: '20px', note: 'Violet et rose pâle, angles très arrondis. Convient aux applications grand public.' },
+  { id: 'sobre', label: 'Sobre et pro', colors: { bg: '#f8fafc', surface: '#ffffff', text: '#0f172a', muted: '#64748b', accent: '#2563eb', onAccent: '#ffffff' }, font: 'Inter, system-ui, sans-serif', radius: '10px', note: 'Clair, beaucoup de blanc, bleu discret. Convient aux sites vitrines et aux outils métier.' },
+  { id: 'sombre', label: 'Sombre technique', colors: { bg: '#0b0e14', surface: '#151a23', text: '#e6edf3', muted: '#8b949e', accent: '#22d3ee', onAccent: '#04121a' }, font: 'Inter, system-ui, sans-serif', radius: '12px', note: 'Fond sombre, accent cyan. Convient aux outils de développement.' },
+  { id: 'chaleureux', label: 'Chaleureux', colors: { bg: '#fffbf5', surface: '#ffffff', text: '#1c1917', muted: '#a8a29e', accent: '#ea580c', onAccent: '#ffffff' }, font: 'Georgia, serif', radius: '16px', note: 'Tons terre et orange, titres en serif. Convient aux marques artisanales.' },
+  { id: 'contraste', label: 'Contrasté', colors: { bg: '#ffffff', surface: '#f5f5f5', text: '#000000', muted: '#737373', accent: '#ff3d00', onAccent: '#ffffff' }, font: '"Archivo", Helvetica, sans-serif', radius: '0px', note: 'Noir et blanc, rouge signal, angles droits. Convient aux affiches et aux portfolios.' },
+  { id: 'pastel', label: 'Doux', colors: { bg: '#fdfdff', surface: '#ffffff', text: '#3f3d56', muted: '#9e9cb5', accent: '#6c63ff', onAccent: '#ffffff' }, font: '"Nunito", system-ui, sans-serif', radius: '20px', note: 'Violet et rose pâle, angles très arrondis. Convient aux applications grand public.' },
 ];
 
-const styleBlock = (s: DesignStyle) =>
-  `Palette imposée (n'utilise aucune autre couleur) : fond ${s.palette[3]}, surfaces ${s.palette[1]}, texte ${s.palette[0]}, accent ${s.palette[2]}, texte secondaire ${s.palette[4]}.\n` +
-  `Police : ${s.font}. Rayon des angles : ${s.radius}.`;
+/** Les rôles sont nommés un par un : un modèle à qui on donne une liste de couleurs invente l'affectation. */
+const styleBlock = (s: DesignStyle) => {
+  const c = s.colors;
+  return [
+    "Palette imposée. N'utilise aucune autre couleur, et respecte exactement ces rôles :",
+    `- fond de la page : ${c.bg}`,
+    `- cartes, encadrés et barres : ${c.surface}`,
+    `- texte principal et titres : ${c.text}`,
+    `- texte secondaire, légendes : ${c.muted}`,
+    `- couleur d'accent (boutons, liens, éléments mis en avant) : ${c.accent}`,
+    `- texte posé sur la couleur d'accent : ${c.onAccent}`,
+    `Déclare-les en variables CSS dans :root. Le fond du <body> doit être ${c.bg} et la couleur du texte ${c.text}.`,
+    `Police : ${s.font}. Rayon des angles : ${s.radius}.`,
+  ].join('\n');
+};
 
 const WEB_RULES = [
   'Produis UN SEUL fichier HTML complet, autonome, commençant par <!DOCTYPE html>.',

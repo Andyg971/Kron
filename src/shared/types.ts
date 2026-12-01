@@ -293,8 +293,8 @@ export interface GhidraInstallPlan {
 export interface DesignStyle {
   id: string;
   label: string;
-  /** [texte, surfaces, accent, fond, texte secondaire] */
-  palette: string[];
+  /** Rôles nommés plutôt qu'une liste : un modèle qui devine l'ordre produit un thème inversé. */
+  colors: { bg: string; surface: string; text: string; muted: string; accent: string; onAccent: string };
   font: string;
   radius: string;
   note: string;

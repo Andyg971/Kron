@@ -123,7 +123,7 @@ export function DesignPage() {
           </select>
           {style && (
             <span className="row" style={{ gap: 4 }} title={style.note}>
-              {style.palette.map((c) => <span key={c} style={{ width: 18, height: 18, borderRadius: 4, background: c, border: '1px solid var(--line)' }} />)}
+              {[style.colors.bg, style.colors.surface, style.colors.text, style.colors.muted, style.colors.accent].map((c, i) => <span key={i} style={{ width: 18, height: 18, borderRadius: 4, background: c, border: '1px solid var(--line)' }} />)}
             </span>
           )}
           <input className="input" style={{ maxWidth: 240 }} placeholder="format (ex. logo 512x512)" value={format} onChange={(e) => setFormat(e.target.value)} />

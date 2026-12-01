@@ -215,6 +215,13 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
 
   const built = design.buildPrompt({ kind: 'web', prompt: 'une page de tarifs', styleId: 'contraste', providerId: 'ollama', model: 'm' });
   ok(built.system.includes('#ff3d00') && built.system.includes('UN SEUL fichier HTML'), 'la charte et les règles sont imposées au modèle');
+  const dark = design.buildPrompt({ kind: 'web', prompt: 'x', styleId: 'sombre', providerId: 'ollama', model: 'm' }).system;
+  ok(/fond de la page\s*:\s*#0b0e14/.test(dark) && /texte principal[^:]*:\s*#e6edf3/.test(dark), 'charte sombre : fond sombre et texte clair, chaque couleur a son rôle nommé');
+  for (const s of design.STYLES) {
+    const lum = (h: string) => { const n = parseInt(h.slice(1), 16); return (((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114) / 255; };
+    if (Math.abs(lum(s.colors.bg) - lum(s.colors.text)) < 0.4) { ok(false, `charte « ${s.label} » : contraste fond/texte insuffisant`); break; }
+  }
+  ok(design.STYLES.every((s) => { const lum = (h: string) => { const n = parseInt(h.slice(1), 16); return (((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114) / 255; }; return Math.abs(lum(s.colors.bg) - lum(s.colors.text)) >= 0.4; }), 'toutes les chartes ont un contraste fond/texte suffisant');
   ok(design.buildPrompt({ kind: 'svg', prompt: 'logo', styleId: 'sobre', providerId: 'ollama', model: 'm' }).system.includes('<svg>'.replace('<svg>', 'viewBox')), 'consignes SVG distinctes des consignes web');
   const retouche = design.buildPrompt({ kind: 'web', prompt: 'plus aéré', styleId: 'sobre', previous: '<html>ancien</html>', providerId: 'ollama', model: 'm' });
   ok(retouche.user.includes('ancien'), 'retouche : la version actuelle est transmise au modèle');
