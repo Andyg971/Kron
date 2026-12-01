@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { kron } from '../api';
+import { cleanError } from '../errors';
 import { useStore } from '../App';
 import { EngineSelect } from '../components/EngineSelect';
 import { pickModel } from '../modelPick';
@@ -40,6 +41,32 @@ const EXAMPLES: Record<Kind, { label: string; prompt: string; format: string }[]
   ],
 };
 
+/** Compteur de secondes : sans lui, une création lente est indistinguable d'un plantage. */
+function Progress({ since, started, thinking, onCpu }: { since: number; started: boolean; thinking: boolean; onCpu: boolean }) {
+  const [s, setS] = useState(0);
+  useEffect(() => {
+    const tick = () => setS(Math.max(0, Math.round((Date.now() - since) / 1000)));
+    tick();
+    const i = setInterval(tick, 1000);
+    return () => clearInterval(i);
+  }, [since]);
+  const mm = s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s` : `${s} s`;
+  const note = started
+    ? 'Le modèle écrit la page.'
+    : thinking
+      ? 'Le modèle réfléchit : le code arrivera ensuite.'
+      : onCpu
+        ? 'Ce modèle tourne sur le processeur : comptez plusieurs minutes. Un connecteur en ligne (section Connecteurs IA) répond en quelques secondes.'
+        : s > 25
+          ? 'Toujours rien reçu : le modèle se charge peut-être en mémoire, ou il tourne sur le processeur. Vous pouvez arrêter à tout moment.'
+          : 'Chargement du modèle…';
+  return (
+    <div className="small muted" style={{ marginBottom: 6 }}>
+      <b>{mm}</b> · {note}
+    </div>
+  );
+}
+
 export function DesignPage() {
   const { toast, model, models, settings } = useStore();
   const [kind, setKind] = useState<Kind>('web');
@@ -50,6 +77,9 @@ export function DesignPage() {
   const [engine, setEngine] = useState<EngineChoice>({ providerId: 'ollama', model: '' });
   const [busy, setBusy] = useState(false);
   const [stream, setStream] = useState('');
+  const [thinking, setThinking] = useState('');
+  const [startedAt, setStartedAt] = useState(0);
+  const [onCpu, setOnCpu] = useState(false);
   // Historique : chaque création s'ajoute à la suite, on peut revenir en arrière et repartir
   // d'une version précédente — une retouche ratée ne détruit plus le résultat précédent.
   const [versions, setVersions] = useState<Record<Kind, string[]>>({ web: [], mobile: [], svg: [] });
@@ -72,6 +102,7 @@ export function DesignPage() {
     if (pick) setEngine((e) => (e.model ? e : { ...e, model: pick }));
   }, [models, model, settings]);
   useEffect(() => kron.design.onToken((t: string) => setStream((s) => (s + t).slice(-60000))), []);
+  useEffect(() => kron.design.onThinking((t: string) => setThinking((s) => (s + t).slice(-20000))), []);
   useEffect(() => { streamRef.current?.scrollTo({ top: streamRef.current.scrollHeight }); }, [stream]);
 
   // Mesure le cadre d'aperçu pour calculer la réduction. Une ref de rappel suit le montage
@@ -96,22 +127,31 @@ export function DesignPage() {
   async function run() {
     if (!prompt.trim()) { toast('Décrivez ce que vous voulez obtenir.', true); return; }
     if (!engine.model) { toast('Choisissez un modèle.', true); return; }
-    setBusy(true); setStream(''); setView('apercu');
+    setBusy(true); setStream(''); setThinking(''); setStartedAt(Date.now()); setView('apercu');
+    // Prévenir d'emblée si ce modèle tourne sur le processeur : la création prendra des minutes.
+    setOnCpu(false);
+    if (engine.providerId === 'ollama') {
+      kron.ollama.running()
+        .then((r: any[]) => setOnCpu(r.some((x) => x.name === engine.model && /100% CPU/i.test(x.processor || ''))))
+        .catch(() => { /* information indisponible : on n'affiche rien */ });
+    }
     try {
       const r = await kron.design.generate({
         kind, platform, prompt, styleId, format: format.trim() || undefined,
         previous: keep && currentCode ? currentCode : undefined,
         providerId: engine.providerId, model: engine.model,
       });
+      if (r.aborted && !r.code) { toast('Création arrêtée.'); return; }
       setVersions((v) => ({ ...v, [kind]: [...v[kind], r.code] }));
       setVIdx((i) => ({ ...i, [kind]: list.length }));
       setEditing(false); // la demande se replie : la maquette prend toute la place
-      if (r.removed?.length) toast(`Créé. Éléments retirés par sécurité : ${r.removed.join(', ')}.`);
+      if (r.aborted) toast(`Arrêté : la maquette est incomplète. ${r.removed?.length ? r.removed.join(', ') + '.' : ''}`);
+      else if (r.removed?.length) toast(`Créé. Éléments retirés par sécurité : ${r.removed.join(', ')}.`);
       else toast('Création terminée.');
     } catch (e: any) {
-      toast(String(e?.message || e), true);
+      toast(cleanError(e), true);
     } finally {
-      setBusy(false); setStream('');
+      setBusy(false); setStream(''); setThinking('');
     }
   }
 
@@ -125,7 +165,7 @@ export function DesignPage() {
     try {
       const p = await kron.design.png(currentCode, 1600);
       if (p) toast(`Image enregistrée : ${p}`);
-    } catch (e: any) { toast(String(e?.message || e), true); }
+    } catch (e: any) { toast(cleanError(e), true); }
   }
 
   // L'aperçu est isolé : cadre bac à sable, sans scripts ni accès à l'application.
@@ -225,7 +265,13 @@ export function DesignPage() {
 
       {busy && (
         <div className="card">
-          <div className="small muted" style={{ marginBottom: 6 }}>Génération en cours…</div>
+          <Progress since={startedAt} started={!!stream} thinking={!!thinking} onCpu={onCpu} />
+          {thinking && !stream && (
+            <details className="thinking" open style={{ margin: '8px 0' }}>
+              <summary>Le modèle réfléchit avant d’écrire</summary>
+              <pre>{thinking.slice(-2000)}</pre>
+            </details>
+          )}
           <pre ref={streamRef} className="mono" style={{ maxHeight: 120, overflow: 'auto', fontSize: 12, margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{stream || '…'}</pre>
         </div>
       )}

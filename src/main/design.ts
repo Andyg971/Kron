@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as providers from './providers';
+import * as ollama from './ollama';
 import type { DesignRequest, DesignStyle, MobilePlatform } from '../shared/types';
 import { PHONES } from '../shared/phones';
 
@@ -196,7 +197,13 @@ export function aDuContenu(html: string): boolean {
   return texte.length >= 20 || balises >= 4;
 }
 
-export interface GenerateResult { code: string; removed: string[]; raw: string }
+export interface GenerateResult { code: string; removed: string[]; raw: string; aborted?: boolean }
+
+export interface GenerateEvents {
+  onToken: (t: string) => void;
+  /** Raisonnement d'un modèle comme qwen3 : affiché à part, jamais mélangé au code. */
+  onThinking?: (t: string) => void;
+}
 
 /** Génère et renvoie le code au fil de l'eau (événements) puis le résultat nettoyé. */
 /** Au-delà, la création ne converge plus : aucune page honnête ne dépasse cette taille. */
@@ -221,12 +228,25 @@ export function boucle(raw: string): boolean {
   return false;
 }
 
-export async function generate(req: DesignRequest, signal: AbortSignal, onToken: (t: string) => void): Promise<GenerateResult> {
+export async function generate(req: DesignRequest, signal: AbortSignal, ev: GenerateEvents | ((t: string) => void)): Promise<GenerateResult> {
+  const onToken = typeof ev === 'function' ? ev : ev.onToken;
+  const onThinking = typeof ev === 'function' ? undefined : ev.onThinking;
   const { system, user } = buildPrompt(req);
   let raw = '';
   let emballé = false;
+  let arrêté = false;
   let vérifié = 0;
+  // Un modèle qui raisonne (qwen3…) enverrait toute sa réflexion dans un champ séparé : ici on veut
+  // du HTML, pas une réflexion. On coupe le raisonnement, mais seulement si le modèle le gère :
+  // passer "think" à un modèle qui l'ignore fait échouer l'appel.
+  let think: boolean | undefined;
+  if (!req.providerId || req.providerId === 'ollama') {
+    const caps = await ollama.capabilities(req.model).catch(() => [] as string[]);
+    if (caps.includes('thinking')) think = false;
+  }
+  try {
   for await (const chunk of providers.chat({
+    think,
     providerId: req.providerId,
     model: req.model,
     messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
@@ -234,6 +254,7 @@ export async function generate(req: DesignRequest, signal: AbortSignal, onToken:
     temperature: 0.7,
     maxTokens: 16000,
   })) {
+    if (chunk.thinking) onThinking?.(chunk.thinking);
     if (chunk.content) { raw += chunk.content; onToken(chunk.content); }
     // Un modèle qui boucle (base64, ou la même règle CSS répétée) produirait pendant vingt minutes
     // sans rien d'utilisable : on garde ce qui est déjà écrit plutôt que de laisser tourner.
@@ -241,18 +262,28 @@ export async function generate(req: DesignRequest, signal: AbortSignal, onToken:
     if (raw.length - vérifié > 1500) { vérifié = raw.length; if (boucle(raw)) { emballé = true; break; } }
     if (chunk.done) break;
   }
-  if (!raw.trim()) throw new Error('Le modèle n’a rien renvoyé.');
+  } catch (e: any) {
+    // « Arrêter » n'est pas une panne : on remonte ce qui est déjà écrit plutôt qu'une erreur technique.
+    if (signal.aborted || /abort/i.test(String(e?.name || e?.message || ''))) arrêté = true;
+    else throw e;
+  }
+  if (arrêté && !raw.trim()) return { code: '', removed: [], raw: '', aborted: true };
+  if (!raw.trim()) throw new Error('Le modèle n’a rien renvoyé. S’il s’agit d’un modèle qui raisonne, relancez : KronAi coupe désormais le raisonnement pour le Design.');
   const code = extractCode(raw, req.kind);
   if (req.kind !== 'svg' && !aDuContenu(code)) {
     throw new Error(
-      emballé
-        ? 'Le modèle s’est répété sans jamais écrire l’écran : rien à afficher. Relancez, ou prenez un modèle plus gros (ou un connecteur en ligne, dans la section Connecteurs IA).'
-        : 'Le modèle n’a pas produit de contenu visible. Relancez, ou prenez un modèle plus gros.',
+      arrêté
+        ? 'Arrêté avant que l’écran ne soit écrit : rien à afficher.'
+        : emballé
+          ? 'Le modèle s’est répété sans jamais écrire l’écran : rien à afficher. Relancez, ou prenez un modèle plus gros (ou un connecteur en ligne, dans la section Connecteurs IA).'
+          : 'Le modèle n’a pas produit de contenu visible. Relancez, ou prenez un modèle plus gros.',
     );
   }
   const clean = sanitize(code);
-  const removed = emballé ? [...clean.removed, 'création interrompue : le modèle ne s’arrêtait plus'] : clean.removed;
-  return { code: clean.code, removed, raw };
+  const removed = [...clean.removed];
+  if (emballé) removed.push('création interrompue : le modèle ne s’arrêtait plus');
+  if (arrêté) removed.push('arrêté par vous : la maquette est incomplète');
+  return { code: clean.code, removed, raw, aborted: arrêté };
 }
 
 /** Enregistre la création. Le dossier est choisi par l'utilisateur, pas par le modèle. */

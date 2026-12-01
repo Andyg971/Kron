@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { kron, modelRole } from './api';
+import { applyTheme, loadTheme, type Theme } from './theme';
 import type { ConversationSummary, McpServerStatus, OllamaModel, OllamaStatus, Settings } from '../shared/types';
 import { ConfirmHost } from './components/ConfirmHost';
 import { OllamaSetup } from './components/OllamaSetup';
@@ -214,6 +215,8 @@ export function App() {
 function TopBar({ section }: { section: Section }) {
   const { models, model, setModel, ollama, settings, saveSettings, refreshModels, warm } = useStore();
   const title = NAV.find((n) => n.id === section)?.label;
+  const [theme, setTheme] = useState<Theme>(loadTheme);
+  useEffect(() => { applyTheme(theme); }, [theme]);
   return (
     <header className="topbar">
       <h1>{title}</h1>
@@ -236,6 +239,7 @@ function TopBar({ section }: { section: Section }) {
         </select>
         {ollama.connected && model && <span className={`tag ${warm === 'ready' ? 'ok' : 'warn'}`} title="Le modèle est préchargé en mémoire pour répondre plus vite">{warm === 'ready' ? 'prêt' : 'chargement…'}</span>}
         <button className="btn ghost sm" title="Actualiser la liste des modèles" onClick={refreshModels}>⟳</button>
+        <button className="btn ghost sm" aria-label={theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre'} title={theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? '☀️' : '🌙'}</button>
       </div>
     </header>
   );

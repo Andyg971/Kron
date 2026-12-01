@@ -23,6 +23,7 @@ import { evaluate, matchesAutoApprove } from '../../src/main/security';
 import * as skills from '../../src/main/skills';
 import * as rtk from '../../src/main/rtk';
 import { parseSlash, nextLevel, slashSuggestions } from '../../src/renderer/skillsUtil';
+import { cleanError } from '../../src/renderer/errors';
 
 const T = process.env.KRON_TEST_DIR!;
 const ALLOWED = path.join(T, 'allowed');
@@ -257,6 +258,37 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(design.buildPrompt({ kind: 'svg', prompt: 'logo', styleId: 'sobre', providerId: 'ollama', model: 'm' }).system.includes('<svg>'.replace('<svg>', 'viewBox')), 'consignes SVG distinctes des consignes web');
   const retouche = design.buildPrompt({ kind: 'web', prompt: 'plus aéré', styleId: 'sobre', previous: '<html>ancien</html>', providerId: 'ollama', model: 'm' });
   ok(retouche.user.includes('ancien'), 'retouche : la version actuelle est transmise au modèle');
+
+  console.log('\n[Design — raisonnement, arrêt et compteur]');
+  // qwen3 raisonne avant d'écrire : sans « think: false », tout partait dans le champ thinking
+  // et la section Design restait sur « … » sans rien afficher.
+  fake.state.requests.length = 0;
+  fake.state.script = [{ content: '<!DOCTYPE html><html><body><h1>Accueil</h1><p>Trois matchs ce soir à Bondy.</p></body></html>' }];
+  const dThink: string[] = []; const dTok: string[] = [];
+  const dReq: any = { kind: 'web', prompt: 'page d’accueil', styleId: 'sobre', providerId: 'ollama', model: 'qwen3:8b' };
+  const dRes = await design.generate(dReq, new AbortController().signal, { onToken: (t) => dTok.push(t), onThinking: (t) => dThink.push(t) });
+  ok(fake.state.requests.at(-1).think === false, 'modèle qui raisonne : KronAi coupe le raisonnement pour le Design');
+  ok(dRes.code.includes('Bondy') && dTok.join('').includes('Bondy'), 'le code arrive bien au fil de l’eau');
+  fake.state.script = [{ content: '<!DOCTYPE html><html><body><h1>A</h1><p>Texte visible ici pour le test.</p></body></html>' }];
+  await design.generate({ ...dReq, model: 'qwen2.5-coder:7b' }, new AbortController().signal, { onToken: () => {} });
+  ok(!('think' in fake.state.requests.at(-1)), 'modèle sans raisonnement : aucun « think » envoyé (Ollama refuserait l’appel)');
+
+  fake.state.script = [{ thinking: 'Je réfléchis à la structure…', content: '<!DOCTYPE html><html><body><h1>B</h1><p>Du contenu visible.</p></body></html>' }];
+  const th: string[] = [];
+  const r2 = await design.generate(dReq, new AbortController().signal, { onToken: () => {}, onThinking: (t) => th.push(t) });
+  ok(th.join('').includes('structure') && !r2.code.includes('réfléchis'), 'le raisonnement est remonté à part, jamais mélangé au code');
+
+  // « Arrêter » doit donner un résultat propre, pas « Error invoking remote method … operation was aborted ».
+  const ac = new AbortController();
+  fake.state.script = [{ content: 'début…', delayMs: 2000 }];
+  const pending = design.generate(dReq, ac.signal, { onToken: () => {} });
+  setTimeout(() => ac.abort(), 50);
+  const stopped = await pending;
+  ok(stopped.aborted === true && stopped.code === '', 'arrêt immédiat : résultat « arrêté », aucune erreur technique');
+
+  ok(cleanError({ message: "Error invoking remote method 'design:generate': Error: The operation was aborted" }) === 'Opération arrêtée.', 'le message technique d’Electron devient « Opération arrêtée. »');
+  ok(cleanError({ message: "Error invoking remote method 'design:generate': Error: Modèle introuvable" }) === 'Modèle introuvable', 'le préfixe d’Electron est retiré des vraies erreurs');
+  ok(cleanError(new Error('AbortError: The user aborted a request')) === 'Opération arrêtée.', 'une annulation reste une annulation, pas une panne');
 
   console.log('\n[Connecteurs IA]');
   ok(providers.list().length === 1 && providers.list()[0].local, 'aucun service en ligne tant que l’utilisateur n’en ajoute pas');

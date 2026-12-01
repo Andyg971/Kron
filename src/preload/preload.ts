@@ -46,6 +46,7 @@ const api = {
     png: invoke('design:png'),
     open: invoke('design:open'),
     onToken: on('design:token'),
+    onThinking: on('design:thinking'),
   },
   app: { info: invoke('app:info') },
 };

@@ -202,12 +202,14 @@ export interface ChatOptions {
   signal: AbortSignal;
   temperature?: number;
   maxTokens?: number;
+  /** Ollama : couper le raisonnement d'un modèle qui en produit (on veut du code, pas une réflexion). */
+  think?: boolean;
 }
 
 /** Streaming unifié : même format de morceaux que le chat local, quel que soit le fournisseur. */
 export async function* chat(opts: ChatOptions): AsyncGenerator<ChatChunk> {
   if (opts.providerId === 'ollama' || !opts.providerId) {
-    yield* ollama.chat({ model: opts.model, messages: opts.messages, signal: opts.signal });
+    yield* ollama.chat({ model: opts.model, messages: opts.messages, signal: opts.signal, think: opts.think });
     return;
   }
   const p = find(opts.providerId);

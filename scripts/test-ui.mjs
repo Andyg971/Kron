@@ -120,6 +120,20 @@ try {
   ok(!!(await until(() => ev("document.body.textContent.includes('Sur votre ordinateur')"), 10000)), 'la section Connecteurs IA s’ouvre, local et en ligne séparés');
   ok(await ev("[...document.querySelectorAll('button')].some(b => /Anthropic/.test(b.textContent))"), 'les services en ligne sont proposés à l’ajout');
 
+  console.log('\n[Thème clair]');
+  ok((await ev("document.documentElement.getAttribute('data-theme')")) === 'dark', 'thème sombre par défaut');
+  const darkBg = await ev("getComputedStyle(document.body).backgroundColor");
+  await ev("[...document.querySelectorAll('.topbar button')].find(b => /☀|🌙/.test(b.textContent)).click()");
+  ok(await until(() => ev("document.documentElement.getAttribute('data-theme') === 'light'"), 3000), 'le bouton bascule en thème clair');
+  const lightBg = await ev("getComputedStyle(document.body).backgroundColor");
+  ok(lightBg !== darkBg, `le fond change vraiment (${darkBg} → ${lightBg})`);
+  // Un thème clair où le texte reste clair serait illisible : on vérifie le contraste réel.
+  const lum = await ev("(() => { const p = (c) => { const [r,g,b] = c.match(/\\d+/g).map(Number).map(v => { v/=255; return v <= 0.03928 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4); }); return 0.2126*r + 0.7152*g + 0.0722*b; }; const bg = p(getComputedStyle(document.body).backgroundColor); const fg = p(getComputedStyle(document.querySelector('.brand-name')).color); const [a,b] = bg > fg ? [bg,fg] : [fg,bg]; return Math.round(((a+0.05)/(b+0.05)) * 10) / 10; })()");
+  ok(lum >= 4.5, `contraste texte/fond suffisant en thème clair (${lum}:1, minimum 4.5:1)`);
+  ok((await ev("localStorage.getItem('kron.theme')")) === 'light', 'le choix est conservé');
+  await ev("[...document.querySelectorAll('.topbar button')].find(b => /☀|🌙/.test(b.textContent)).click()");
+  ok(await until(() => ev("document.documentElement.getAttribute('data-theme') === 'dark'"), 3000), 'retour au thème sombre');
+
   console.log('\n[Design : aperçu isolé]');
   // « Ouvrir en grand » passe par le processus principal : une erreur n'est visible nulle part
   // dans l'interface, d'où ce test qui exerce vraiment l'appel.
@@ -131,6 +145,20 @@ try {
   ok(await ev("[...document.querySelectorAll('button')].some(b => /Écran mobile/.test(b.textContent))"), 'l’onglet « Écran mobile » est proposé');
   ok(await ev("[...document.querySelectorAll('button')].some(b => /Visuel SVG/.test(b.textContent))"), 'onglet « Visuel SVG » présent');
   ok(await ev("[...document.querySelectorAll('select option')].some(o => /Sombre technique|Sobre/.test(o.textContent))"), 'les chartes graphiques sont proposées');
+
+  console.log('\n[Design : on voit que ça travaille]');
+  fake.state.script = [{ content: '<!DOCTYPE html><html><body><h1>Accueil</h1><p>Du contenu visible.</p></body></html>', delayMs: 3000 }];
+  await ev("(() => { const t = document.querySelector('.page.design textarea'); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, 'une page d\\'accueil'); t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
+  await sleep(150);
+  await ev("[...document.querySelectorAll('.page.design button')].find(b => /Créer|Recréer|Générer/.test(b.textContent))?.click()");
+  const prog = await until(() => ev("[...document.querySelectorAll('.page.design .card .small.muted b')].map(b => b.textContent).find(t => / s$|min /.test(t || ''))"), 6000);
+  ok(!!prog, `un compteur de secondes s'affiche pendant la création (${prog})`);
+  const dit = await ev("[...document.querySelectorAll('.page.design .card .small.muted')].map(d => d.textContent).find(t => /Chargement du modèle|écrit la page|réfléchit|processeur/.test(t || '')) || ''");
+  ok(!!dit, `le compteur dit ce qui se passe (${JSON.stringify(dit)})`);
+  const grew = await until(async () => { const a = await ev("[...document.querySelectorAll('.page.design .card .small.muted b')].map(b => b.textContent).find(t => / s$/.test(t || ''))"); return a && a !== '0 s' ? a : null; }, 4000);
+  ok(!!grew, `le compteur avance (${grew})`);
+  await until(() => ev("!document.querySelector('.page.design .card .small.muted b')"), 20000);
+
   await ev("[...document.querySelectorAll('nav.nav button')].find(b => b.textContent.includes('Reverse Engineering')).click()");
   ok(!!(await until(() => ev("[...document.querySelectorAll('button')].some((b) => /Installer Ghidra/.test(b.textContent))"), 15000)), 'le bandeau « Installer Ghidra » est proposé quand Ghidra manque');
   const errs = await ev('window.__errs');

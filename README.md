@@ -46,6 +46,8 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 | **Connecteurs IA** | Ce qui tourne en local (Ollama) et les services en ligne que vous ajoutez : Anthropic, OpenAI, Mistral, Groq, OpenRouter, DeepSeek ou tout service compatible OpenAI. Clés chiffrées par le système. |
 | **Paramètres** | Mode d'accès, dossiers autorisés, choix du modèle par mode, skills et rtk, serveurs MCP supplémentaires (ex. Ghidra). |
 
+**Thème clair ou sombre** : le bouton ☀️ / 🌙 en haut à droite bascule toute l'application. Le choix est conservé d'une session à l'autre. Les blocs de code restent sur fond sombre dans les deux thèmes, leur coloration syntaxique étant faite pour ça.
+
 **Ghidra intégré** : si Ghidra est installé sur votre machine, KronAi le détecte et l'utilise pour décompiler un exécutable (`.exe`, `.dll`, `.so`, `.dylib`…). L'IA elle-même peut interroger le binaire depuis le chat. Voir [Reverse engineering avec Ghidra](#reverse-engineering-avec-ghidra).
 
 **Choix automatique du modèle** : chaque mode utilise par défaut le modèle le plus adapté (Rapide → `qwen2.5:3b`, Code → `qwen2.5-coder:7b`, Raisonnement → `qwen3:8b`, Reverse → `deepseek-coder:6.7b`). Modifiable dans les Paramètres.
@@ -143,6 +145,20 @@ Un modèle local de 7 à 9 milliards de paramètres donne un résultat correct m
 ### Ce que l'aperçu ne peut pas faire sortir de votre machine
 
 L'aperçu est un cadre **bac à sable** : pas de script, aucun accès à l'application. Avant affichage, KronAi retire du code produit tout ce qui appellerait le réseau — scripts et feuilles de style distants, polices importées, cadres imbriqués, images distantes et images de fond en CSS (remplacées par un bloc gris). Ce qui a été retiré vous est annoncé.
+
+### Pendant la création, on voit ce qui se passe
+
+Un modèle local met de quelques secondes à plusieurs minutes à écrire une page. KronAi affiche donc, pendant toute la création :
+
+- un **compteur de secondes**, et ce que fait le modèle (chargement en mémoire, réflexion, écriture) ;
+- le **raisonnement** des modèles qui en produisent (`qwen3`…), dans un bloc à part — jamais mélangé au code ;
+- un **avertissement** quand le modèle choisi tourne à 100 % processeur, car la création prendra alors plusieurs minutes.
+
+Pour le Design, KronAi **coupe le raisonnement** des modèles qui en font : on veut du HTML, pas une réflexion. Un modèle qui n'en produit pas n'est pas affecté.
+
+Le bouton **Arrêter** rend la main immédiatement : si la page était déjà commencée, elle est conservée, marquée incomplète ; sinon KronAi dit simplement « Création arrêtée ». Plus de message technique.
+
+> **Un modèle trop gros pour la machine ne devient pas plus rapide.** Si `ollama ps` affiche `100% CPU` (visible dans **Performances système**), le modèle tourne sur le processeur. Un modèle de 24 milliards de paramètres demande alors 20 à 40 minutes pour une maquette. Dans ce cas, prenez un modèle de 7 à 8 milliards, ou un connecteur en ligne.
 
 ### Quand le modèle s'emballe
 

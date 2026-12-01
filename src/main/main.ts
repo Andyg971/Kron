@@ -285,7 +285,10 @@ function registerIpc() {
     designRun?.abort();
     designRun = new AbortController();
     try {
-      return await design.generate(req, designRun.signal, (t) => send('design:token', t));
+      return await design.generate(req, designRun.signal, {
+        onToken: (t) => send('design:token', t),
+        onThinking: (t) => send('design:thinking', t),
+      });
     } finally {
       designRun = null;
     }
