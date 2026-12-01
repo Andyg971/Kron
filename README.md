@@ -88,7 +88,7 @@ npm install      # 2 à 4 min la première fois
 npm start        # compile puis ouvre KronAi
 ```
 
-Sur Windows, vous pouvez aussi double-cliquer sur **`Lancer KronAi.cmd`** ; sur macOS, sur **`Lancer KronAi.command`**.
+Sur Windows, vous pouvez aussi double-cliquer sur **`Lancer KronAi.cmd`** ; sur macOS, sur **`Lancer KronAi.command`**. La fenêtre de console sert à la compilation puis se ferme toute seule dès que KronAi s'ouvre ; elle ne reste visible que si le démarrage échoue, pour afficher l'erreur.
 
 | Commande | Rôle |
 |---|---|
@@ -139,6 +139,8 @@ Vous pouvez toujours coller du pseudo-code venu d'ailleurs (IDA, Hopper, Binary 
 - **Vos configurations existantes ne sont pas touchées** : KronAi n'écrit ni dans la config d'Ollama ni dans celle de Claude Code.
 
 ## Bon à savoir
+
+- **La fenêtre retrouve sa taille.** Position, dimensions et état agrandi sont enregistrés à la fermeture et restaurés au lancement suivant (dans `window.json`, à côté de vos réglages). Si l'écran utilisé n'est plus branché, la fenêtre revient au centre de l'écran principal.
 
 - **Vitesse** : sans carte graphique compatible, Ollama calcule sur le processeur. Les petits modèles (`qwen2.5:3b`) répondent bien plus vite que les 7-8 milliards de paramètres. Le mode **Rapide** désactive les outils pour répondre au plus vite.
 - **DeepSeek Coder** n'a pas d'appel d'outils natif dans Ollama : KronAi utilise un protocole texte, moins fiable. Il reste excellent pour le Reverse Engineering ; pour les tâches qui modifient des fichiers, préférez `qwen2.5-coder:7b`.

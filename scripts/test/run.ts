@@ -12,6 +12,7 @@ import { readJournal, undo, housekeeping } from '../../src/main/journal';
 import * as system from '../../src/main/system';
 import * as ghSetup from '../../src/main/ghidra-setup';
 import * as update from '../../src/main/update';
+import * as winState from '../../src/main/window-state';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
@@ -195,6 +196,27 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(evs.some((e) => e.type === 'done') && evs.some((e) => e.message?.aborted), 'interruption de la génération');
   r = await runAgent({ model: 'inexistant:1b' });
   ok(r.conv.messages.at(-1).error, `erreur claire pour modèle absent : « ${r.conv.messages.at(-1).error?.slice(0, 70)}… »`);
+
+  console.log('\n[Taille de la fenêtre mémorisée]');
+  const wfile = path.join(dataDir(), 'window.json');
+  fs.rmSync(wfile, { force: true });
+  const first = winState.load();
+  ok(first.width === 1440 && first.height === 900 && first.x === undefined, 'premier lancement : taille par défaut, fenêtre centrée');
+  winState.save({ x: 120, y: 80, width: 1200, height: 740, maximized: false });
+  const again = winState.load();
+  ok(again.x === 120 && again.y === 80 && again.width === 1200 && again.height === 740, 'taille et position retrouvées au lancement suivant');
+  winState.save({ x: 10, y: 10, width: 300, height: 200, maximized: false });
+  const small = winState.load();
+  ok(small.width === winState.MIN.width && small.height === winState.MIN.height, 'taille plus petite que le minimum ramenée au minimum');
+  winState.save({ x: 9000, y: 7000, width: 1200, height: 740, maximized: false });
+  const off = winState.load();
+  ok(off.x === undefined && off.y === undefined && off.width === 1200, 'écran débranché : la fenêtre revient au centre, la taille est gardée');
+  winState.save({ x: 0, y: 0, width: 5000, height: 4000, maximized: true });
+  const huge = winState.load();
+  ok(huge.width === 1920 && huge.height === 1080 && huge.maximized === true, 'taille plus grande que l’écran ramenée à l’écran, état agrandi gardé');
+  fs.writeFileSync(wfile, 'ceci n’est pas du JSON');
+  ok(winState.load().width === 1440, 'fichier abîmé : retour à la taille par défaut, sans plantage');
+  fs.rmSync(wfile, { force: true });
 
   console.log('\n[Mises à jour + installation de Ghidra]');
   ok(update.isNewer('1.3.10', '1.3.9') && update.isNewer('v2.0.0', '1.9.9') && !update.isNewer('1.3.4', '1.3.4') && !update.isNewer('1.3.3', '1.3.4'), 'comparaison de versions (numérique, pas alphabétique)');

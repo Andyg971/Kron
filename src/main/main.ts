@@ -13,6 +13,7 @@ import * as sys from './system';
 import * as fsx from './fsx';
 import { isInsideAllowed } from './security';
 import { readJournal, undo, housekeeping } from './journal';
+import * as winState from './window-state';
 import { loadSettings, saveSettings, listConversations, getConversation, deleteConversation, saveConversation } from './store';
 import type { ConfirmRequest, Settings } from '../shared/types';
 
@@ -37,11 +38,15 @@ function confirm(req: ConfirmRequest, signal: AbortSignal): Promise<boolean> {
 }
 
 function createWindow() {
+  const st = winState.load();
   win = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 1000,
-    minHeight: 640,
+    x: st.x,
+    y: st.y,
+    width: st.width,
+    height: st.height,
+    minWidth: winState.MIN.width,
+    minHeight: winState.MIN.height,
+    show: false, // affichée une fois la taille restaurée : pas de fenêtre qui saute au démarrage
     backgroundColor: '#0d0f14',
     title: 'KronAi',
     autoHideMenuBar: true,
@@ -54,6 +59,26 @@ function createWindow() {
       webSecurity: true,
     },
   });
+  if (st.maximized) win.maximize();
+  win.once('ready-to-show', () => win?.show());
+
+  // La taille est enregistrée à la fermeture, et aussi au redimensionnement
+  // (en cas d'arrêt brutal, la dernière taille connue reste la bonne).
+  const remember = () => {
+    if (!win || win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return;
+    const max = win.isMaximized();
+    // Sur une fenêtre agrandie, on garde la taille « restaurée » pour la prochaine réduction.
+    const b = max ? win.getNormalBounds() : win.getBounds();
+    winState.save({ x: b.x, y: b.y, width: b.width, height: b.height, maximized: max });
+  };
+  let timer: NodeJS.Timeout | null = null;
+  const rememberSoon = () => { if (timer) clearTimeout(timer); timer = setTimeout(remember, 400); };
+  win.on('resize', rememberSoon);
+  win.on('move', rememberSoon);
+  win.on('maximize', rememberSoon);
+  win.on('unmaximize', rememberSoon);
+  win.on('close', () => { if (timer) clearTimeout(timer); remember(); });
+
   // Sous macOS, supprimer tout le menu désactiverait aussi ⌘C / ⌘V / ⌘Q : on garde le minimum.
   if (process.platform === 'darwin') {
     Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]));
