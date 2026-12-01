@@ -25,9 +25,9 @@ export function UpdateBanner() {
     <div style={{ padding: '10px 26px 0', maxWidth: 940, margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
       <div className="card" style={{ borderColor: 'var(--accent)', padding: '10px 14px' }}>
         <div className="row wrap">
-          <span>🆕 <b>Nouvelle version disponible</b> : KronAi {u.latest} <span className="small muted">(vous avez la {u.current})</span></span>
+          <span><b>Nouvelle version disponible</b> : KronAi {u.latest} <span className="small muted">(vous avez la {u.current})</span></span>
           <div className="spacer" />
-          <button className="btn primary sm" onClick={() => kron.update.open(u.download || u.url || '')}>⬇️ Télécharger</button>
+          <button className="btn primary sm" onClick={() => kron.update.open(u.download || u.url || '')}>Télécharger</button>
           <button className="btn sm" onClick={() => kron.update.open(u.url || '')}>Nouveautés</button>
           <button className="btn ghost sm" title="Ne plus afficher pour cette version" onClick={skip}>✕</button>
         </div>

@@ -27,7 +27,7 @@ export function EngineSelect({ value, onChange }: { value: EngineChoice; onChang
     <div className="row wrap" style={{ gap: 8 }}>
       <select className="input" style={{ maxWidth: 210 }} value={value.providerId} onChange={(e) => pick(e.target.value)}>
         {provs.filter((p) => p.local || p.hasKey).map((p) => (
-          <option key={p.id} value={p.id}>{p.local ? '🖥️ ' : '☁️ '}{p.label}</option>
+          <option key={p.id} value={p.id}>{p.label}{p.local ? '' : ' (en ligne)'}</option>
         ))}
       </select>
       {choices.length ? (

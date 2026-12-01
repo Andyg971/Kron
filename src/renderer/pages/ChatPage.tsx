@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Icon, type IconName } from '../components/Icon';
 import { kron, uid } from '../api';
 import { useStore } from '../App';
 import { Markdown } from '../components/Markdown';
@@ -39,7 +40,7 @@ function ToolCard({ c }: { c: ToolCallRecord }) {
   return (
     <div className="tool">
       <div className="tool-head" onClick={() => setOpen(!open)}>
-        <span>{c.status === 'running' || c.status === 'awaiting-confirmation' ? '⏳' : c.status === 'done' ? '✓' : c.status === 'pending' ? '·' : '✕'}</span>
+        <span>{c.status === 'running' || c.status === 'awaiting-confirmation' ? '…' : c.status === 'done' ? '✓' : c.status === 'pending' ? '·' : '✕'}</span>
         <span className="name">{c.name}</span>
         <span className="arg">{argSummary(c)}</span>
         {c.via && <span className="tag" title={`Sortie condensée par ${c.via} pour économiser des tokens`}>{c.via}</span>}
@@ -74,7 +75,7 @@ function MessageView({ m, streaming, onJump }: { m: ChatMessage; streaming: bool
             </div>
           ) : null}
           <div className="bubble"><Markdown text={m.content} /></div>
-          {m.attachments?.length ? <div style={{ marginTop: 6 }}>{m.attachments.map((a) => <span key={a.path} className="attach-chip">📎 {a.name} <span className="muted">{Math.round(a.chars / 1000)}k car.</span></span>)}</div> : null}
+          {m.attachments?.length ? <div style={{ marginTop: 6 }}>{m.attachments.map((a) => <span key={a.path} className="attach-chip">{a.name} <span className="muted">{Math.round(a.chars / 1000)}k car.</span></span>)}</div> : null}
         </div>
       </div>
     );
@@ -94,24 +95,24 @@ function MessageView({ m, streaming, onJump }: { m: ChatMessage; streaming: bool
         {streaming && empty && <Waiting />}
         {m.content && <Markdown text={m.content || ''} streaming={streaming && !m.toolCalls?.some((c) => c.status === 'running')} />}
         {m.toolCalls?.map((c) => <ToolCard key={c.id} c={c} />)}
-        {m.error && <div className="err-box">⚠️ {m.error}</div>}
+        {m.error && <div className="err-box">{m.error}</div>}
         {m.stats?.tokensPerSec && <div className="stats">{m.stats.evalCount} tokens · {m.stats.tokensPerSec} tok/s</div>}
       </div>
     </div>
   );
 }
 
-const SUGGEST_CHAT: { t: string; p: string; m?: ChatMode }[] = [
-  { t: '⚡ Question rapide', p: 'Explique-moi la différence entre TCP et UDP en 5 points.', m: 'fast' },
-  { t: '🛠 Explorer mon Bureau', p: 'Liste le contenu de mon Bureau et résume ce que tu y trouves.', m: 'chat' },
-  { t: '🛠 Écrire un rapport', p: 'Crée un fichier Markdown « notes-kronai.md » dans Documents avec un modèle de rapport technique.', m: 'chat' },
-  { t: '🧠 Raisonner', p: 'Un train part à 14h12 à 87 km/h, un autre à 14h40 à 112 km/h sur la même voie. Quand le second rattrape-t-il le premier ?', m: 'reason' },
+const SUGGEST_CHAT: { i?: IconName; t: string; p: string; m?: ChatMode }[] = [
+  { i: 'bolt', t: 'Question rapide', p: 'Explique-moi la différence entre TCP et UDP en 5 points.', m: 'fast' },
+  { i: 'wrench', t: 'Explorer mon Bureau', p: 'Liste le contenu de mon Bureau et résume ce que tu y trouves.', m: 'chat' },
+  { i: 'wrench', t: 'Écrire un rapport', p: 'Crée un fichier Markdown « notes-kronai.md » dans Documents avec un modèle de rapport technique.', m: 'chat' },
+  { i: 'bulb', t: 'Raisonner', p: 'Un train part à 14h12 à 87 km/h, un autre à 14h40 à 112 km/h sur la même voie. Quand le second rattrape-t-il le premier ?', m: 'reason' },
 ];
 
-const MODES: { id: ChatMode; label: string; title: string }[] = [
-  { id: 'fast', label: '⚡ Rapide', title: 'Réponse directe, sans accès aux fichiers : démarre presque immédiatement' },
-  { id: 'chat', label: '🛠 Agent', title: 'L’IA peut lire/écrire vos fichiers et lancer des commandes (plus lent au démarrage)' },
-  { id: 'reason', label: '🧠 Raisonnement', title: 'Réflexion pas à pas, sans outils (qwen3 conseillé)' },
+const MODES: { id: ChatMode; i: IconName; label: string; title: string }[] = [
+  { id: 'fast', i: 'bolt', label: 'Rapide', title: 'Réponse directe, sans accès aux fichiers : démarre presque immédiatement' },
+  { id: 'chat', i: 'wrench', label: 'Agent', title: 'L’IA peut lire/écrire vos fichiers et lancer des commandes (plus lent au démarrage)' },
+  { id: 'reason', i: 'bulb', label: 'Raisonnement', title: 'Réflexion pas à pas, sans outils (qwen3 conseillé)' },
 ];
 
 function savedMode(): ChatMode {
@@ -122,7 +123,7 @@ function savedMode(): ChatMode {
 function Waiting() {
   const [t, setT] = useState(0);
   useEffect(() => { const i = setInterval(() => setT((x) => x + 1), 1000); return () => clearInterval(i); }, []);
-  return <div className="small muted">⏳ Le modèle lit votre demande… {t} s{t > 20 ? ' (sur processeur, le premier message d’une conversation est le plus long)' : ''}</div>;
+  return <div className="small muted">Le modèle lit votre demande… {t} s{t > 20 ? ' (sur processeur, le premier message d’une conversation est le plus long)' : ''}</div>;
 }
 const SUGGEST_CODE = [
   { t: 'Analyser l’architecture', p: 'Analyse ce projet : identifie son architecture, ses dépendances et ses points d’entrée, puis résume.' },
@@ -171,7 +172,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
   // Abonnement unique : la référence évite de rater les premiers événements d'un run.
   const runRef = useRef<string | null>(null);
 
-  // Choix automatique du modèle selon le mode (⚡ → 3b, 🛠 → coder 7b, 🧠 → qwen3…).
+  // Choix automatique du modèle selon le mode (→ 3b, → coder 7b, → qwen3…).
   const role: ModelRole = mode === 'code' ? 'code' : (chatMode as ModelRole);
   useEffect(() => {
     if (!active || !settings?.autoModel || !models.length) return;
@@ -312,17 +313,17 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
             <h2>{mode === 'code' ? 'Assistant de programmation' : 'Que fait-on aujourd’hui ?'}</h2>
             <p className="muted">
               {model ? <>Modèle : <b>{model}</b>. </> : null}
-              {mode === 'chat' && chatMode === 'fast' ? 'Mode ⚡ Rapide : réponse directe sans accès aux fichiers. Passez en 🛠 Agent pour que l’IA agisse sur votre PC.' : mode === 'chat' && chatMode === 'reason' ? 'Mode 🧠 Raisonnement : réflexion pas à pas, sans accès aux fichiers.' : dcOk ? `L’IA peut agir sur vos fichiers en mode ${settings?.accessMode === 'modify' ? 'modification' : 'lecture seule'}, dans les dossiers autorisés.` : 'Desktop Commander n’est pas connecté : l’IA répondra sans accès à vos fichiers.'}
+              {mode === 'chat' && chatMode === 'fast' ? 'Mode Rapide : réponse directe sans accès aux fichiers. Passez en Agent pour que l’IA agisse sur votre PC.' : mode === 'chat' && chatMode === 'reason' ? 'Mode Raisonnement : réflexion pas à pas, sans accès aux fichiers.' : dcOk ? `L’IA peut agir sur vos fichiers en mode ${settings?.accessMode === 'modify' ? 'modification' : 'lecture seule'}, dans les dossiers autorisés.` : 'Desktop Commander n’est pas connecté : l’IA répondra sans accès à vos fichiers.'}
               {caps.length > 0 && !caps.includes('tools') && ' Ce modèle n’a pas de tool calling natif : KronAi utilise un protocole texte, moins fiable.'}
             </p>
             {mode === 'code' && (
               <div className="row" style={{ justifyContent: 'center', marginTop: 14 }}>
-                <button className="btn primary" onClick={pickFolder}>📂 {projectFolder ? 'Changer de projet' : 'Choisir le dossier du projet'}</button>
+                <button className="btn primary" onClick={pickFolder}><Icon name="folder" size={16} /> {projectFolder ? 'Changer de projet' : 'Choisir le dossier du projet'}</button>
                 {projectFolder && <span className="pill mono">{projectFolder}</span>}
               </div>
             )}
             <div className="suggest">
-              {suggestions.map((s: any) => <button key={s.t} onClick={() => send(s.p, s.m)}><b>{s.t}</b>{s.p}</button>)}
+              {suggestions.map((s: any) => <button key={s.t} onClick={() => send(s.p, s.m)}><b>{s.i && <Icon name={s.i} size={15} />}{s.t}</b>{s.p}</button>)}
             </div>
           </div>
         ) : (
@@ -333,7 +334,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
       </div>
       {mode === 'code' && settings?.accessMode === 'readonly' && (
         <div className="ro-warn">
-          🔒 <b>Lecture seule</b> : l’IA peut lire votre projet mais ne pourra ni créer ni modifier un fichier.
+          <Icon name="lock" size={15} /> <b>Lecture seule</b> : l’IA peut lire votre projet mais ne pourra ni créer ni modifier un fichier.
           <button className="btn sm" onClick={() => saveSettings({ accessMode: 'modify' })}>Passer en Modification</button>
         </div>
       )}
@@ -345,7 +346,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
               {slashList.map((sk, i) => (
                 <button key={sk.id} role="option" aria-selected={i === slashIdx} className={i === slashIdx ? 'on' : ''}
                   onMouseDown={(e) => { e.preventDefault(); setInput(`/${sk.id} `); setSlashIdx(0); taRef.current?.focus(); }}>
-                  <b>{sk.icon || '🧩'} /{sk.id}</b><span className="muted">{sk.description}</span>
+                  <b>{sk.icon} /{sk.id}</b><span className="muted">{sk.description}</span>
                 </button>
               ))}
             </div>
@@ -358,7 +359,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
                 return (
                   <span key={a.id} className="skill-chip" title={info?.description}>
                     <button className="skill-lvl" disabled={!nl} onClick={() => nl && setSkills(skills.map((x) => (x.id === a.id ? { ...x, arg: nl } : x)))}
-                      title={nl ? `Niveau suivant : ${nl}` : undefined}>{info?.icon || '🧩'} {a.id}{a.arg ? ` · ${a.arg}` : ''}</button>
+                      title={nl ? `Niveau suivant : ${nl}` : undefined}>{info?.icon} {a.id}{a.arg ? ` · ${a.arg}` : ''}</button>
                     <button onClick={() => setSkills(skills.filter((x) => x.id !== a.id))} title="Désactiver">✕</button>
                   </span>
                 );
@@ -377,7 +378,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
             </div>
           )}
           {attachments.length > 0 && (
-            <div>{attachments.map((a, i) => <span key={i} className="attach-chip">📎 {a.name}<button onClick={() => setAttachments(attachments.filter((_, k) => k !== i))}>✕</button></span>)}</div>
+            <div>{attachments.map((a, i) => <span key={i} className="attach-chip">{a.name}<button onClick={() => setAttachments(attachments.filter((_, k) => k !== i))}>✕</button></span>)}</div>
           )}
           {preview ? (
             <div className="preview" onClick={() => setPreview(false)}>{input ? <Markdown text={input} /> : <span className="muted">Rien à prévisualiser</span>}</div>
@@ -400,20 +401,20 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
             />
           )}
           <div className="composer-bar">
-            <button className="btn ghost sm" onClick={attach} title="Joindre des fichiers texte">📎 Joindre</button>
-            <button className={`btn ghost sm`} onClick={() => setPreview(!preview)} title="Aperçu Markdown">{preview ? '✎ Éditer' : '👁 Aperçu'}</button>
+            <button className="btn ghost sm" onClick={attach} title="Joindre des fichiers texte"><Icon name="clip" size={15} /> Joindre</button>
+            <button className={`btn ghost sm`} onClick={() => setPreview(!preview)} title="Aperçu Markdown">{preview ? <><Icon name="edit" size={15} /> Éditer</> : <><Icon name="eye" size={15} /> Aperçu</>}</button>
             {mode === 'chat' ? (
               <div className="seg" style={{ marginLeft: 4 }}>
-                {MODES.map((x) => <button key={x.id} className={chatMode === x.id ? 'on' : ''} title={x.title} onClick={() => setChatMode(x.id)}>{x.label}</button>)}
+                {MODES.map((x) => <button key={x.id} className={chatMode === x.id ? 'on' : ''} title={x.title} onClick={() => setChatMode(x.id)}><Icon name={x.i} size={14} /> {x.label}</button>)}
               </div>
             ) : (
-              <button className="btn ghost sm mono" onClick={pickFolder} title={projectFolder}>📂 {projectFolder ? projectFolder.split(/[\\/]/).pop() : 'Projet…'}</button>
+              <button className="btn ghost sm mono" onClick={pickFolder} title={projectFolder}><Icon name="folder" size={15} /> {projectFolder ? projectFolder.split(/[\\/]/).pop() : 'Projet…'}</button>
             )}
             <div className="spacer" />
             {runId ? (
               <button className="btn danger" onClick={() => kron.agent.abort(runId)}>■ Arrêter</button>
             ) : (
-              <button className="btn primary" disabled={!input.trim() || !ollama.connected} onClick={() => send()}>Envoyer ↵</button>
+              <button className="btn primary send" disabled={!input.trim() || !ollama.connected} onClick={() => send()} aria-label="Envoyer" title="Envoyer (Entrée)"><Icon name="arrowUp" size={18} /></button>
             )}
           </div>
         </div>

@@ -44,7 +44,7 @@ export function GhidraSetup({ onDone }: { onDone?: () => void }) {
 
   return (
     <div className="notice warn" style={{ marginBottom: 12 }}>
-      <div style={{ fontWeight: 600, marginBottom: 6 }}>🧩 {what} {plan.needGhidra && plan.needJava ? 'ne sont pas installés' : 'n’est pas installé'}</div>
+      <div style={{ fontWeight: 600, marginBottom: 6 }}>{what} {plan.needGhidra && plan.needJava ? 'ne sont pas installés' : 'n’est pas installé'}</div>
       <div className="small" style={{ marginBottom: 8 }}>
         {plan.needGhidra && <>Ghidra (outil gratuit de la NSA) décompile les binaires. </>}
         {plan.needJava && <>Il demande un <b>JDK {plan.javaRequired}</b>{plan.java ? <> — Java {plan.java} détecté, trop ancien</> : <> — aucun Java détecté</>}. </>}
@@ -52,7 +52,7 @@ export function GhidraSetup({ onDone }: { onDone?: () => void }) {
         {plan.needJava && !manualJava ? <> puis lance <span className="mono">{plan.javaInstaller.command}</span></> : null}. Une confirmation vous sera demandée.
       </div>
       <div className="row wrap">
-        <button className="btn primary" disabled={busy} onClick={run}>{busy ? `⏳ Installation…${pct !== null && pct >= 0 ? ` ${pct} %` : ''}` : `⬇️ Installer ${what}`}</button>
+        <button className="btn primary" disabled={busy} onClick={run}>{busy ? `Installation…${pct !== null && pct >= 0 ? ` ${pct} %` : ''}` : `Installer ${what}`}</button>
         {busy && <button className="btn ghost sm" onClick={() => kron.ghsetup.cancel()}>Annuler</button>}
         <button className="btn ghost sm" disabled={busy} onClick={check}>⟳ Revérifier</button>
       </div>

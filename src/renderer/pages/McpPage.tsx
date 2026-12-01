@@ -58,7 +58,7 @@ export function McpPage() {
           </div>
         ))}
         <div className="card">
-          <h3>🛡️ Protections actives</h3>
+          <h3>Protections actives</h3>
           <ul className="small" style={{ margin: 0, paddingLeft: 18, color: 'var(--text-2)' }}>
             <li>Mode : <b>{settings?.accessMode === 'modify' ? 'modification' : 'lecture seule'}</b></li>
             <li>{settings?.allowedFolders.length} dossier(s) autorisé(s), le reste est bloqué</li>
@@ -129,7 +129,7 @@ export function McpPage() {
               <label className="field" style={{ marginTop: 10 }}>Arguments (JSON)
                 <textarea className="textarea" rows={10} value={args} onChange={(e) => setArgs(e.target.value)} />
               </label>
-              <button className="btn primary" style={{ marginTop: 10 }} onClick={run}>▶ Exécuter</button>
+              <button className="btn primary" style={{ marginTop: 10 }} onClick={run}>Exécuter</button>
             </div>
             <div>
               <div className="small muted" style={{ marginBottom: 5 }}>Résultat</div>

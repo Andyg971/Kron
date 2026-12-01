@@ -160,7 +160,7 @@ export function ReversePage() {
       {/* ---------- Ghidra ---------- */}
       <div className="card" style={{ marginBottom: 14 }}>
         <div className="row wrap" style={{ marginBottom: 10 }}>
-          <h3 style={{ margin: 0 }}>🧩 Décompiler un binaire avec Ghidra</h3>
+          <h3 style={{ margin: 0 }}>Décompiler un binaire avec Ghidra</h3>
           {gh && (gh.found
             ? <span className="tag ok" title={gh.dir}>Ghidra {gh.version || ''} détecté</span>
             : <span className="tag err">Ghidra introuvable</span>)}
@@ -177,14 +177,14 @@ export function ReversePage() {
         )}
 
         <div className="row wrap">
-          <button className="btn" disabled={busy} onClick={chooseBinary}>📦 Choisir un binaire…</button>
+          <button className="btn" disabled={busy} onClick={chooseBinary}>Choisir un binaire…</button>
           {bin && <span className="pill mono" title={bin.path}>{bin.name} · {fmtBytes(bin.size)}</span>}
-          {bin && !bin.allowed && <button className="btn sm" onClick={allowFolder}>🔓 Autoriser son dossier</button>}
+          {bin && !bin.allowed && <button className="btn sm" onClick={allowFolder}>Autoriser son dossier</button>}
           <div className="spacer" />
           {busy
             ? <button className="btn danger" onClick={() => kron.ghidra.cancel(gjob!)}>■ Arrêter Ghidra</button>
             : <button className="btn primary" disabled={!bin || !bin.allowed || !gh?.found} onClick={() => runGhidra(!!analysis)}>
-              {analysis ? '↻ Relancer la décompilation' : '🧩 Décompiler'}
+              {analysis ? '↻ Relancer la décompilation' : 'Décompiler'}
             </button>}
         </div>
 
@@ -222,12 +222,12 @@ export function ReversePage() {
                 setCode(buildCode(analysis, pick, pick === '*' ? 60_000 : 200_000));
                 setFileName(analysis.program.name || bin?.name);
                 setLanguage('c');
-              }}>⬇️ Mettre dans la zone d’analyse</button>
-              <button className="btn sm" disabled={!analysis.strings.length} onClick={() => { setCode(buildStrings(analysis)); setFileName((analysis.program.name || 'binaire') + '-chaines'); }}>🔤 Voir les chaînes</button>
+              }}>Mettre dans la zone d’analyse</button>
+              <button className="btn sm" disabled={!analysis.strings.length} onClick={() => { setCode(buildStrings(analysis)); setFileName((analysis.program.name || 'binaire') + '-chaines'); }}>Voir les chaînes</button>
               <button className="btn sm" onClick={async () => {
                 const p = await kron.dialog.save(`${(analysis.program.name || 'binaire').replace(/\.[^.]+$/, '')}-ghidra.txt`, buildCode(analysis, '*', 4_000_000));
                 if (p) toast(`Pseudo-code enregistré : ${p}`);
-              }}>💾 Exporter le pseudo-code</button>
+              }}>Exporter le pseudo-code</button>
             </div>
             <p className="small muted" style={{ marginBottom: 0 }}>
               L’IA peut aussi interroger ce binaire elle-même depuis le Chat : les outils <code className="mono">ghidra_analyze</code>,{' '}
@@ -245,7 +245,7 @@ export function ReversePage() {
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <div className="card">
           <div className="row wrap" style={{ marginBottom: 10 }}>
-            <button className="btn" onClick={importFile}>📥 Importer un fichier texte</button>
+            <button className="btn" onClick={importFile}>Importer un fichier texte</button>
             {fileName && <span className="pill mono">{fileName}</span>}
             <span className="small muted">{lines ? `${lines} lignes · ${(code.length / 1000).toFixed(1)}k car.` : ''}</span>
             <div className="spacer" />
@@ -267,7 +267,7 @@ export function ReversePage() {
             <select className="select" value={model} onChange={(e) => setModel(e.target.value)}>
               {models.map((m) => <option key={m.name}>{m.name}</option>)}
             </select>
-            {job ? <button className="btn danger" onClick={() => kron.re.cancel(job)}>■ Arrêter</button> : <button className="btn primary" disabled={!model || !code.trim()} onClick={start}>🔬 Analyser</button>}
+            {job ? <button className="btn danger" onClick={() => kron.re.cancel(job)}>■ Arrêter</button> : <button className="btn primary" disabled={!model || !code.trim()} onClick={start}>Analyser</button>}
           </div>
           {!models.some((m) => m.name.startsWith('deepseek-coder')) && <p className="small muted">deepseek-coder:6.7b n’est pas installé : téléchargez-le depuis « Gestion des modèles », ou utilisez qwen2.5-coder.</p>}
         </div>
@@ -277,7 +277,7 @@ export function ReversePage() {
             {progress && <span className="tag info">{progress.step}</span>}
             <div className="spacer" />
             <button className="btn sm" disabled={!out || !!job} onClick={() => navigator.clipboard.writeText(out)}>Copier</button>
-            <button className="btn sm primary" disabled={!out || !!job} onClick={save}>💾 Enregistrer le rapport</button>
+            <button className="btn sm primary" disabled={!out || !!job} onClick={save}>Enregistrer le rapport</button>
           </div>
           {progress && <div className="progress" style={{ marginBottom: 10 }}><div style={{ width: `${(progress.index / progress.total) * 100}%` }} /></div>}
           {out ? <Markdown text={out} streaming={!!job} /> : <div className="empty">Le résultat s’affichera ici en temps réel.<br /><span className="small">Les fichiers volumineux sont découpés par fonctions puis synthétisés.</span></div>}

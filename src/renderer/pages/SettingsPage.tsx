@@ -58,12 +58,12 @@ export function SettingsPage() {
       <p className="lead">Enregistrés localement dans <span className="mono">{info?.userData}{info?.platform === 'win32' ? '\\' : '/'}settings.json</span></p>
 
       <div className="card" style={{ marginBottom: 14 }}>
-        <h3>🛡️ Accès aux fichiers</h3>
+        <h3>Accès aux fichiers</h3>
         <div className="row" style={{ marginBottom: 12 }}>
           <div style={{ flex: 1 }}><b>Mode d’accès</b><div className="small muted">Lecture seule : l’IA peut lire et lister, mais toute modification est bloquée.</div></div>
           <div className="seg">
-            <button className={settings.accessMode === 'readonly' ? 'on ro' : ''} onClick={() => saveSettings({ accessMode: 'readonly' })}>🔒 Lecture seule</button>
-            <button className={settings.accessMode === 'modify' ? 'on rw' : ''} onClick={() => saveSettings({ accessMode: 'modify' })}>✏️ Modification</button>
+            <button className={settings.accessMode === 'readonly' ? 'on ro' : ''} onClick={() => saveSettings({ accessMode: 'readonly' })}>Lecture seule</button>
+            <button className={settings.accessMode === 'modify' ? 'on rw' : ''} onClick={() => saveSettings({ accessMode: 'modify' })}>Modification</button>
           </div>
         </div>
         <div className="row" style={{ marginBottom: 12 }}>
@@ -74,7 +74,7 @@ export function SettingsPage() {
         <div className="small muted" style={{ marginBottom: 6 }}>L’IA ne peut rien lire ni écrire en dehors de ces dossiers (liens symboliques résolus).</div>
         {settings.allowedFolders.map((f) => (
           <div key={f} className="row" style={{ padding: '5px 0' }}>
-            <span className="mono small" style={{ flex: 1 }}>📁 {f}</span>
+            <span className="mono small" style={{ flex: 1 }}>{f}</span>
             <button className="btn sm ghost" onClick={() => saveSettings({ allowedFolders: settings.allowedFolders.filter((x) => x !== f) })}>Retirer</button>
           </div>
         ))}
@@ -88,7 +88,7 @@ export function SettingsPage() {
       </div>
 
       <div className="card" style={{ marginBottom: 14 }}>
-        <h3>🎯 Modèle par mode</h3>
+        <h3>Modèle par mode</h3>
         <div className="row" style={{ marginBottom: 10 }}>
           <div style={{ flex: 1 }}><b>Choisir automatiquement le modèle selon le mode</b><div className="small muted">Le bon modèle est chargé quand vous changez de mode. Si un modèle n’est pas installé, KronAi prend le plus proche.</div></div>
           <Toggle checked={settings.autoModel} onChange={(v) => saveSettings({ autoModel: v })} />
@@ -106,7 +106,7 @@ export function SettingsPage() {
       </div>
 
       <div className="card" style={{ marginBottom: 14 }}>
-        <h3>🧠 Modèles & génération</h3>
+        <h3>Modèles & génération</h3>
         <div className="grid g2">
           <label className="field">URL d’Ollama (localhost uniquement)
             <input className="input mono" defaultValue={settings.ollamaUrl} onBlur={(e) => saveSettings({ ollamaUrl: e.target.value })} />
@@ -135,7 +135,7 @@ export function SettingsPage() {
       </div>
 
       <div className="card" style={{ marginBottom: 14 }}>
-        <h3>🧩 Ghidra (reverse engineering)</h3>
+        <h3>Ghidra (reverse engineering)</h3>
         <div className="small muted" style={{ marginBottom: 10 }}>
           KronAi décompile les binaires avec <span className="mono">support/analyzeHeadless</span>, l’outil en ligne de commande fourni avec Ghidra.
           Laissez le champ vide pour une détection automatique. Ghidra a besoin d’un <b>JDK récent</b> (JDK 25 pour Ghidra 12).
@@ -151,7 +151,7 @@ export function SettingsPage() {
         <div className="row wrap">
           <input className="input mono" style={{ flex: 1, minWidth: 260 }} placeholder={gh?.found ? gh.dir : 'Dossier d’installation de Ghidra (ex. C:\\ghidra_11.4_PUBLIC)'}
             value={ghPath} onChange={(e) => setGhPath(e.target.value)} />
-          <button className="btn sm" disabled={ghBusy} onClick={async () => { const f = await kron.dialog.folder(); if (f) { setGhPath(f); await detectGhidra(f); } }}>📁 Parcourir…</button>
+          <button className="btn sm" disabled={ghBusy} onClick={async () => { const f = await kron.dialog.folder(); if (f) { setGhPath(f); await detectGhidra(f); } }}>Parcourir…</button>
           <button className="btn sm primary" disabled={ghBusy} onClick={() => detectGhidra(ghPath.trim())}>{ghBusy ? '…' : 'Enregistrer et détecter'}</button>
           {!!settings.ghidraPath && <button className="btn sm ghost" disabled={ghBusy} onClick={() => { setGhPath(''); detectGhidra(''); }}>Effacer</button>}
         </div>
@@ -184,7 +184,7 @@ export function SettingsPage() {
       <SkillsSettings />
 
       <div className="card" style={{ marginBottom: 14 }}>
-        <h3>🔌 Serveurs MCP</h3>
+        <h3>Serveurs MCP</h3>
         {settings.mcpServers.map((s) => (
           <div key={s.id} className="row" style={{ padding: '7px 0', borderBottom: '1px solid var(--line)' }}>
             <Toggle checked={s.enabled} onChange={(v) => saveSettings({ mcpServers: settings.mcpServers.map((x) => (x.id === s.id ? { ...x, enabled: v } : x)) })} />
@@ -208,7 +208,7 @@ export function SettingsPage() {
       </div>
 
       <div className="card">
-        <h3>ℹ️ À propos</h3>
+        <h3>À propos</h3>
         <div className="small muted">KronAi {info?.version} · AppMaker Studio · Données : <span className="mono">{info?.userData}</span></div>
         <div className="small muted">Aucune donnée n’est envoyée hors de votre ordinateur. Ollama est forcé sur localhost, aucun serveur réseau n’est ouvert, et les serveurs MCP communiquent en stdio.</div>
       </div>

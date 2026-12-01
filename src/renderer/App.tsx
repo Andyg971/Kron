@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { Icon, type IconName } from './components/Icon';
 import { kron, modelRole } from './api';
 import { applyTheme, loadTheme, type Theme } from './theme';
 import type { ConversationSummary, McpServerStatus, OllamaModel, OllamaStatus, Settings } from '../shared/types';
@@ -39,16 +40,16 @@ const Ctx = createContext<Store>(null as any);
 export const useStore = () => useContext(Ctx);
 
 const NAV: { id: Section; label: string; ico: string }[] = [
-  { id: 'chat', label: 'Chat IA', ico: '💬' },
-  { id: 'models', label: 'Gestion des modèles', ico: '🧠' },
-  { id: 'code', label: 'Programmation', ico: '⌨️' },
-  { id: 'design', label: 'Design', ico: '🎨' },
-  { id: 'reverse', label: 'Reverse Engineering', ico: '🔬' },
-  { id: 'explorer', label: 'Explorateur de fichiers', ico: '📁' },
-  { id: 'mcp', label: 'Outils MCP', ico: '🔌' },
-  { id: 'perf', label: 'Performances système', ico: '📊' },
-  { id: 'providers', label: 'Connecteurs IA', ico: '🔗' },
-  { id: 'settings', label: 'Paramètres', ico: '⚙️' },
+  { id: 'chat', label: 'Chat IA', ico: 'chat' },
+  { id: 'models', label: 'Gestion des modèles', ico: 'cpu' },
+  { id: 'code', label: 'Programmation', ico: 'code' },
+  { id: 'design', label: 'Design', ico: 'pen' },
+  { id: 'reverse', label: 'Reverse Engineering', ico: 'search' },
+  { id: 'explorer', label: 'Explorateur de fichiers', ico: 'folder' },
+  { id: 'mcp', label: 'Outils MCP', ico: 'plug' },
+  { id: 'perf', label: 'Performances système', ico: 'chart' },
+  { id: 'providers', label: 'Connecteurs IA', ico: 'link' },
+  { id: 'settings', label: 'Paramètres', ico: 'sliders' },
 ];
 
 export function App() {
@@ -154,7 +155,7 @@ export function App() {
           <nav className="nav">
             {NAV.map((n) => (
               <button key={n.id} className={section === n.id ? 'active' : ''} onClick={() => setSection(n.id)}>
-                <span className="ico">{n.ico}</span>{n.label}
+                <span className="ico"><Icon name={n.ico as IconName} size={18} /></span>{n.label}
               </button>
             ))}
           </nav>
@@ -162,7 +163,7 @@ export function App() {
             <>
               <div className="side-section">
                 <span>{section === 'code' ? 'Projets récents' : 'Historique'}</span>
-                <button className="btn ghost sm" title="Nouvelle conversation" onClick={() => go(section, { conversationId: null })}>＋</button>
+                <button className="btn ghost sm" title="Nouvelle conversation" onClick={() => go(section, { conversationId: null })} aria-label="Nouvelle conversation"><Icon name="plus" size={16} /></button>
               </div>
               <div className="history">
                 {history.length === 0 && <div className="muted small" style={{ padding: '4px 10px' }}>Aucune conversation</div>}
@@ -222,21 +223,21 @@ function TopBar({ section }: { section: Section }) {
       <h1>{title}</h1>
       <div className="seg theme-seg" role="group" aria-label="Thème de l’interface">
         <button type="button" className={theme === 'light' ? 'on' : ''} aria-pressed={theme === 'light'} title="Thème clair" onClick={() => setTheme('light')}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
+          <Icon name="sun" size={15} />
           Clair
         </button>
         <button type="button" className={theme === 'dark' ? 'on' : ''} aria-pressed={theme === 'dark'} title="Thème sombre" onClick={() => setTheme('dark')}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>
+          <Icon name="moon" size={15} />
           Sombre
         </button>
       </div>
       {settings && (
         <div className="seg" title="Mode d’accès de l’IA à vos fichiers">
-          <button className={settings.accessMode === 'readonly' ? 'on ro' : ''} onClick={() => saveSettings({ accessMode: 'readonly' })}>🔒 Lecture seule</button>
-          <button className={settings.accessMode === 'modify' ? 'on rw' : ''} onClick={() => saveSettings({ accessMode: 'modify' })}>✏️ Modification</button>
+          <button className={settings.accessMode === 'readonly' ? 'on ro' : ''} onClick={() => saveSettings({ accessMode: 'readonly' })}><Icon name="lock" size={14} /> Lecture seule</button>
+          <button className={settings.accessMode === 'modify' ? 'on rw' : ''} onClick={() => saveSettings({ accessMode: 'modify' })}><Icon name="edit" size={14} /> Modification</button>
         </div>
       )}
-      <div className="row" style={{ minWidth: 300 }}>
+      <div className="row" style={{ minWidth: 0, flexShrink: 1 }}>
         <span className={`dot ${ollama.connected ? 'ok' : 'err'}`} title={ollama.connected ? 'Ollama connecté' : ollama.error} />
         {settings?.autoModel && <span className="tag info" title="KronAi choisit le modèle selon le mode (Paramètres → Modèle par mode). Vous pouvez quand même en choisir un autre ici.">auto</span>}
         <select className="select" value={model} onChange={(e) => setModel(e.target.value)} disabled={!models.length}>
@@ -248,7 +249,7 @@ function TopBar({ section }: { section: Section }) {
           ))}
         </select>
         {ollama.connected && model && <span className={`tag ${warm === 'ready' ? 'ok' : 'warn'}`} title="Le modèle est préchargé en mémoire pour répondre plus vite">{warm === 'ready' ? 'prêt' : 'chargement…'}</span>}
-        <button className="btn ghost sm" title="Actualiser la liste des modèles" onClick={refreshModels}>⟳</button>
+        <button className="btn ghost sm" title="Actualiser la liste des modèles" onClick={refreshModels} aria-label="Actualiser la liste des modèles"><Icon name="refresh" size={15} /></button>
 </div>
     </header>
   );

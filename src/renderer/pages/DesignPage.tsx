@@ -13,9 +13,9 @@ type View = 'apercu' | 'code';
 /** Largeurs d'écran réelles. La maquette est rendue à cette largeur, puis réduite pour tenir
  *  dans le cadre : c'est ce qui permet de juger la page telle qu'elle sera vraiment. */
 const DEVICES = [
-  { id: 'desk', label: '🖥️ Ordinateur', w: 1280 },
-  { id: 'tablet', label: '📱 Tablette', w: 834 },
-  { id: 'phone', label: '📲 Mobile', w: 390 },
+  { id: 'desk', label: 'Ordinateur', w: 1280 },
+  { id: 'tablet', label: 'Tablette', w: 834 },
+  { id: 'phone', label: 'Mobile', w: 390 },
 ] as const;
 type DeviceId = (typeof DEVICES)[number]['id'];
 
@@ -194,9 +194,9 @@ export function DesignPage() {
       <div className="page-head">
         <h2>Design</h2>
         <div className="row" style={{ gap: 6 }}>
-          <button className={`btn sm ${kind === 'web' ? 'primary' : 'ghost'}`} onClick={() => setKind('web')}>🖼️ Maquette web</button>
-          <button className={`btn sm ${kind === 'mobile' ? 'primary' : 'ghost'}`} onClick={() => setKind('mobile')}>📱 Écran mobile</button>
-          <button className={`btn sm ${kind === 'svg' ? 'primary' : 'ghost'}`} onClick={() => setKind('svg')}>✒️ Visuel SVG</button>
+          <button className={`btn sm ${kind === 'web' ? 'primary' : 'ghost'}`} onClick={() => setKind('web')}>Maquette web</button>
+          <button className={`btn sm ${kind === 'mobile' ? 'primary' : 'ghost'}`} onClick={() => setKind('mobile')}>Écran mobile</button>
+          <button className={`btn sm ${kind === 'svg' ? 'primary' : 'ghost'}`} onClick={() => setKind('svg')}>Visuel SVG</button>
         </div>
       </div>
 
@@ -234,7 +234,7 @@ export function DesignPage() {
             {kind === 'mobile' && (
               <span className="row" style={{ gap: 4 }}>
                 {(['ios', 'android'] as MobilePlatform[]).map((p) => (
-                  <button key={p} className={`btn sm ${platform === p ? '' : 'ghost'}`} onClick={() => setPlatform(p)} title={`${PHONES[p].w} × ${PHONES[p].h} points`}>{p === 'ios' ? '🍎 iPhone' : '🤖 Android'}</button>
+                  <button key={p} className={`btn sm ${platform === p ? '' : 'ghost'}`} onClick={() => setPlatform(p)} title={`${PHONES[p].w} × ${PHONES[p].h} points`}>{p === 'ios' ? 'iPhone' : 'Android'}</button>
                 ))}
               </span>
             )}
@@ -247,8 +247,8 @@ export function DesignPage() {
             )}
             {currentCode && !busy && <button className="btn sm ghost" onClick={() => setEditing(false)}>Replier</button>}
             {busy
-              ? <button className="btn" onClick={() => kron.design.cancel()}>⏹ Arrêter</button>
-              : <button className="btn primary" onClick={run}>✨ {currentCode && keep ? 'Retoucher' : 'Créer'}</button>}
+              ? <button className="btn" onClick={() => kron.design.cancel()}>Arrêter</button>
+              : <button className="btn primary" onClick={run}>{currentCode && keep ? 'Retoucher' : 'Créer'}</button>}
           </div>
           {style && <p className="small muted" style={{ margin: '8px 0 0' }}>{style.note}</p>}
         </div>
@@ -256,10 +256,10 @@ export function DesignPage() {
         <div className="card row wrap" style={{ gap: 10, alignItems: 'center', padding: '10px 14px' }}>
           <span className="small" style={{ flex: 1, minWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={prompt}>« {prompt} »</span>
           <span className="small muted">{style?.label} · {engine.model || '—'}</span>
-          <button className="btn sm" onClick={() => setEditing(true)}>✏️ Modifier la demande</button>
+          <button className="btn sm" onClick={() => setEditing(true)}>Modifier la demande</button>
           {busy
-            ? <button className="btn sm" onClick={() => kron.design.cancel()}>⏹ Arrêter</button>
-            : <button className="btn sm primary" onClick={run}>✨ Recréer</button>}
+            ? <button className="btn sm" onClick={() => kron.design.cancel()}>Arrêter</button>
+            : <button className="btn sm primary" onClick={run}>Recréer</button>}
         </div>
       )}
 
@@ -307,8 +307,8 @@ export function DesignPage() {
             <div className="spacer" />
             {view === 'apercu' && <button className="btn sm" onClick={() => kron.design.open(preview, kind === 'mobile' ? phone.w + 40 : kind === 'web' ? dev.w : 1000)} title="Ouvre une fenêtre séparée à taille réelle">⤢ Ouvrir en grand</button>}
             <button className="btn sm" onClick={() => { navigator.clipboard.writeText(currentCode); toast('Code copié.'); }}>Copier</button>
-            <button className="btn sm" onClick={saveFile}>💾 {kind === 'svg' ? '.svg' : '.html'}</button>
-            {kind === 'svg' && <button className="btn sm" onClick={savePng}>🖼️ PNG</button>}
+            <button className="btn sm" onClick={saveFile}>{kind === 'svg' ? '.svg' : '.html'}</button>
+            {kind === 'svg' && <button className="btn sm" onClick={savePng}>PNG</button>}
           </div>
 
           {view === 'apercu' ? (

@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
+import { Icon, type IconName } from '../components/Icon';
 import { kron } from '../api';
 import type { ConfirmRequest } from '../../shared/types';
 
 const RISK: Record<string, { ico: string; title: string; cls: string }> = {
-  safe: { ico: '🟢', title: 'Action à valider', cls: 'info' },
-  write: { ico: '✏️', title: 'Modification de fichiers', cls: 'warn' },
-  destructive: { ico: '⚠️', title: 'Action destructive', cls: 'warn' },
-  admin: { ico: '🛡️', title: 'Commande administrateur', cls: 'err' },
-  irreversible: { ico: '⛔', title: 'Opération irréversible', cls: 'err' },
+  safe: { ico: 'check', title: 'Action à valider', cls: 'info' },
+  write: { ico: 'edit', title: 'Modification de fichiers', cls: 'warn' },
+  destructive: { ico: 'alert', title: 'Action destructive', cls: 'warn' },
+  admin: { ico: 'shield', title: 'Commande administrateur', cls: 'err' },
+  irreversible: { ico: 'alert', title: 'Opération irréversible', cls: 'err' },
 };
 
 const TOOL_FR: Record<string, string> = {
@@ -50,7 +51,7 @@ export function ConfirmHost() {
     <div className="modal-back">
       <div className={`modal risk-${req.risk}`}>
         <div className="modal-head">
-          <div className="big">{r.ico}</div>
+          <div className="big"><Icon name={r.ico as IconName} size={22} /></div>
           <div style={{ flex: 1 }}>
             <h3>{r.title} — {TOOL_FR[req.tool] || req.tool}</h3>
             <div className="muted small">L’IA demande votre autorisation. Rien n’a encore été exécuté.{queue.length > 1 ? ` (${queue.length - 1} autre(s) en attente)` : ''}</div>

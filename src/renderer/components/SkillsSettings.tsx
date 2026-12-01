@@ -49,7 +49,7 @@ export function SkillsSettings() {
   return (
     <>
       <div className="card" style={{ marginBottom: 14 }}>
-        <h3>🪨 Skills (commandes « / »)</h3>
+        <h3>Skills (commandes « / »)</h3>
         <p className="small muted" style={{ marginTop: 0 }}>
           Tapez <span className="mono">/</span> dans le chat pour activer un skill. Il ajoute quelques lignes au prompt de la conversation, rien d’autre.
           Exemple : <span className="mono">/caveman ultra</span> ; <span className="mono">/caveman off</span> pour l’arrêter. Idée du mode caveman : projet JuliusBrussee/caveman (texte du prompt propre à KronAi).
@@ -73,14 +73,14 @@ export function SkillsSettings() {
           <textarea className="input" style={{ width: '100%', marginTop: 8, minHeight: 90 }} placeholder="Instructions données au modèle quand le skill est actif (4000 caractères max)…" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
           <div className="row" style={{ marginTop: 8 }}>
             <button className="btn sm primary" disabled={!form.name.trim() || !form.body.trim()} onClick={create}>＋ Créer</button>
-            <button className="btn sm ghost" onClick={() => kron.skills.openFolder()}>📁 Ouvrir le dossier des skills</button>
+            <button className="btn sm ghost" onClick={() => kron.skills.openFolder()}>Ouvrir le dossier des skills</button>
             <span className="small muted">Un skill = un dossier avec un fichier <span className="mono">SKILL.md</span>.</span>
           </div>
         </div>
       </div>
 
       <div className="card" style={{ marginBottom: 14 }}>
-        <h3>⚡ rtk : sorties de commandes plus courtes</h3>
+        <h3>rtk : sorties de commandes plus courtes</h3>
         <p className="small muted" style={{ marginTop: 0 }}>
           <b>rtk</b> (Rust Token Killer) condense la sortie de commandes comme <span className="mono">git status</span> ou les tests avant qu’elle n’entre dans le contexte du modèle.
           Utile avec un petit contexte local. KronAi ne l’installe pas et ne lance jamais <span className="mono">rtk init</span> (qui modifierait la configuration de vos autres agents).
@@ -92,7 +92,7 @@ export function SkillsSettings() {
           {rtk?.path && <span className="small muted mono">{rtk.path}</span>}
           <div className="spacer" />
           <button className="btn sm" disabled={busy} onClick={recheck}>↻ Revérifier</button>
-          <button className="btn sm" disabled={busy || !rtk?.verified} onClick={showGain}>📊 Voir les économies</button>
+          <button className="btn sm" disabled={busy || !rtk?.verified} onClick={showGain}>Voir les économies</button>
         </div>
         {rtk?.note && <div className="err-box" style={{ marginTop: 8 }}>{rtk.note}</div>}
         {gain && <pre className="mono small" style={{ marginTop: 8, maxHeight: 220, overflow: 'auto' }}>{gain}</pre>}

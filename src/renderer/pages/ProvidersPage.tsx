@@ -56,7 +56,7 @@ export function ProvidersPage() {
 
       <div className="grid g2">
         <div className="card">
-          <h3>🖥️ Sur votre ordinateur</h3>
+          <h3>Sur votre ordinateur</h3>
           <div className="row" style={{ marginBottom: 6 }}>
             {ollama.connected ? <span className="tag ok">Ollama connecté</span> : <span className="tag err">Ollama non connecté</span>}
             <span className="tag">{models.length} modèle{models.length > 1 ? 's' : ''}</span>
@@ -68,7 +68,7 @@ export function ProvidersPage() {
         </div>
 
         <div className="card">
-          <h3>☁️ Services en ligne</h3>
+          <h3>Services en ligne</h3>
           <p className="small muted">
             Optionnels, utiles surtout dans la section <b>Design</b> : les gros modèles y font une vraie différence.
           </p>

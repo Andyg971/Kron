@@ -95,7 +95,7 @@ export function PerformancePage() {
           <h3>Vérifier l’utilisation GPU</h3>
           <p className="small muted" style={{ marginTop: 0 }}>Exécute réellement la commande suivante sur votre ordinateur et affiche sa sortie :</p>
           <pre className="out" style={{ marginBottom: 10 }}>$ ollama ps</pre>
-          <button className="btn primary" onClick={checkGpu} disabled={psBusy}>{psBusy ? 'Exécution…' : '▶ Vérifier l’utilisation GPU'}</button>
+          <button className="btn primary" onClick={checkGpu} disabled={psBusy}>{psBusy ? 'Exécution…' : 'Vérifier l’utilisation GPU'}</button>
           {ps && <pre className="out" style={{ marginTop: 10, borderColor: ps.ok ? 'var(--line)' : 'rgba(255,93,108,.5)' }}>{ps.output}</pre>}
         </div>
       </div>
@@ -107,7 +107,7 @@ export function PerformancePage() {
           <li><b>100% GPU</b> : le modèle utilise le processeur graphique.</li>
           <li><b>48%/52% CPU/GPU</b> : le calcul est réparti entre les deux.</li>
         </ul>
-        ⚠️ <b>Attention :</b> la Radeon intégrée n’a pas de mémoire dédiée, elle partage la RAM avec le système. Une utilisation GPU ne signifie donc pas forcément de meilleures performances : la bande passante mémoire reste la même que pour le CPU, et l’accélération dépend du support de votre iGPU par Ollama (Vulkan/ROCm). Comparez le débit en <b>tokens/s</b> affiché sous chaque réponse du chat pour juger de façon objective.
+        <b>Attention :</b> la Radeon intégrée n’a pas de mémoire dédiée, elle partage la RAM avec le système. Une utilisation GPU ne signifie donc pas forcément de meilleures performances : la bande passante mémoire reste la même que pour le CPU, et l’accélération dépend du support de votre iGPU par Ollama (Vulkan/ROCm). Comparez le débit en <b>tokens/s</b> affiché sous chaque réponse du chat pour juger de façon objective.
       </div>
     </div>
   );

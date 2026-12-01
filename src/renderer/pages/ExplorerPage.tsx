@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { Icon, type IconName } from '../components/Icon';
 import { kron, fmtBytes, fmtDate } from '../api';
 import { useStore } from '../App';
 import { Markdown } from '../components/Markdown';
 import type { FsEntry } from '../../shared/types';
 
-const ICON = (e: FsEntry) => (e.isDir ? '📁' : /\.(c|cpp|h|hpp|cs|js|ts|tsx|py|swift|rs|go|java|kt|asm|s)$/i.test(e.name) ? '📄' : /\.(md|txt|csv|json|xml|ya?ml|log)$/i.test(e.name) ? '📝' : /\.(png|jpe?g|gif|webp|svg)$/i.test(e.name) ? '🖼️' : /\.(exe|dll|bin|so|dylib)$/i.test(e.name) ? '⚙️' : '▫️');
+const ICON = (e: FsEntry): IconName => (e.isDir ? 'folder' : /\.(c|cpp|h|hpp|cs|js|ts|tsx|py|swift|rs|go|java|kt|asm|s)$/i.test(e.name) ? 'code' : /\.(png|jpe?g|gif|webp|svg)$/i.test(e.name) ? 'image' : /\.(exe|dll|bin|so|dylib)$/i.test(e.name) ? 'cpu' : 'file');
 
 export function ExplorerPage() {
   const { settings, go, toast } = useStore();
@@ -47,7 +48,7 @@ export function ExplorerPage() {
           {parts.map((p, i) => (
             <React.Fragment key={i}>
               {i > 0 && <span className="muted">›</span>}
-              <button onClick={() => setCwd(i === 0 ? root! : root + sep + parts.slice(1, i + 1).join(sep))}>{i === 0 ? '🏠' : p}</button>
+              <button onClick={() => setCwd(i === 0 ? root! : root + sep + parts.slice(1, i + 1).join(sep))}>{i === 0 ? <Icon name="folder" size={14} /> : p}</button>
             </React.Fragment>
           ))}
         </div>
@@ -61,7 +62,7 @@ export function ExplorerPage() {
           {err && <div className="err-box">{err}</div>}
           {shown.map((e) => (
             <div key={e.path} className={`fs-item ${sel?.path === e.path ? 'sel' : ''}`} onClick={() => open(e)} title={e.path}>
-              <span>{ICON(e)}</span><span className="n">{e.name}</span>{!e.isDir && <span className="small muted">{fmtBytes(e.size)}</span>}
+              <span style={{ display: 'grid', color: 'var(--muted)' }}><Icon name={ICON(e)} size={16} /></span><span className="n">{e.name}</span>{!e.isDir && <span className="small muted">{fmtBytes(e.size)}</span>}
             </div>
           ))}
           {!shown.length && !err && <div className="empty">Dossier vide</div>}
@@ -73,7 +74,7 @@ export function ExplorerPage() {
                 <b className="mono" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{sel.name}</b>
                 <span className="small muted">{fmtBytes(sel.size)} · {sel.mtime ? fmtDate(sel.mtime) : ''}</span>
                 <div className="spacer" />
-                {content && !content.binary && <button className="btn sm primary" onClick={() => go('chat', { attach: { name: sel.name, path: sel.path, text: content.text } })}>💬 Joindre au chat</button>}
+                {content && !content.binary && <button className="btn sm primary" onClick={() => go('chat', { attach: { name: sel.name, path: sel.path, text: content.text } })}>Joindre au chat</button>}
                 <button className="btn sm" onClick={() => kron.fs.reveal(sel.path)}>Afficher</button>
               </div>
               {content?.binary ? (

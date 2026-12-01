@@ -50,7 +50,7 @@ export function OllamaSetup() {
     <div style={{ padding: '14px 26px 0', maxWidth: 940, margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
       <div className="card" style={{ borderColor: 'var(--accent)' }}>
         <div className="row" style={{ marginBottom: 8 }}>
-          <h3 style={{ margin: 0 }}>⚠️ Ollama n’est pas disponible</h3>
+          <h3 style={{ margin: 0 }}>Ollama n’est pas disponible</h3>
           <div className="spacer" />
           <button className="btn ghost sm" onClick={() => setHidden(true)} title="Masquer jusqu’au prochain démarrage">✕</button>
         </div>
@@ -66,10 +66,10 @@ export function OllamaSetup() {
             <div className="row wrap">
               {inst?.available && (
                 <button className="btn primary" disabled={working} onClick={() => run('install')}>
-                  {busy === 'install' ? '⏳ Installation…' : `⬇️ Installer Ollama avec ${inst.kind}`}
+                  {busy === 'install' ? 'Installation…' : `Installer Ollama avec ${inst.kind}`}
                 </button>
               )}
-              <button className="btn" disabled={working} onClick={() => kron.setup.downloadPage()}>🌐 Télécharger depuis ollama.com</button>
+              <button className="btn" disabled={working} onClick={() => kron.setup.downloadPage()}>Télécharger depuis ollama.com</button>
               <button className="btn ghost sm" disabled={working} onClick={() => check()}>{busy === 'check' ? '…' : '⟳ Revérifier'}</button>
             </div>
             {inst && (
@@ -95,10 +95,10 @@ export function OllamaSetup() {
               {st.error ? <> <span className="small muted">({st.error})</span></> : null}
             </p>
             <div className="row wrap">
-              <button className="btn primary" disabled={working} onClick={() => run('start')}>{busy === 'start' ? '⏳ Démarrage…' : '▶️ Démarrer Ollama'}</button>
+              <button className="btn primary" disabled={working} onClick={() => run('start')}>{busy === 'start' ? 'Démarrage…' : 'Démarrer Ollama'}</button>
               <button className="btn ghost sm" disabled={working} onClick={() => check()}>{busy === 'check' ? '…' : '⟳ Revérifier'}</button>
               <div className="spacer" />
-              <button className="btn sm" onClick={() => go('models')}>🧠 Gestion des modèles</button>
+              <button className="btn sm" onClick={() => go('models')}>Gestion des modèles</button>
             </div>
             <p className="small muted" style={{ marginBottom: 0 }}>
               {st.platform === 'win32'

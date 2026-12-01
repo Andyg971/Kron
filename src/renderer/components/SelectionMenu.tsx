@@ -4,10 +4,10 @@ import type { QuotedPassage } from '../../shared/types';
 export type QuickAsk = 'explain' | 'expand' | 'simplify' | 'verify';
 
 export const QUICK_ASKS: { id: QuickAsk; label: string; prompt: string }[] = [
-  { id: 'explain', label: '🔍 Expliquer ce passage', prompt: 'Explique ce passage plus en détail.' },
-  { id: 'expand', label: '➕ Développer', prompt: 'Développe ce passage avec plus de précisions.' },
-  { id: 'simplify', label: '🧹 Reformuler plus simplement', prompt: 'Reformule ce passage plus simplement.' },
-  { id: 'verify', label: '✅ Vérifier ce passage', prompt: 'Ce passage est-il exact ? Vérifie-le et corrige-le si besoin.' },
+  { id: 'explain', label: 'Expliquer ce passage', prompt: 'Explique ce passage plus en détail.' },
+  { id: 'expand', label: 'Développer', prompt: 'Développe ce passage avec plus de précisions.' },
+  { id: 'simplify', label: 'Reformuler plus simplement', prompt: 'Reformule ce passage plus simplement.' },
+  { id: 'verify', label: 'Vérifier ce passage', prompt: 'Ce passage est-il exact ? Vérifie-le et corrige-le si besoin.' },
 ];
 
 /** Lit le texte sélectionné dans un message (assistant ou utilisateur) et le message d'où il vient. */
@@ -89,13 +89,13 @@ export function SelectionMenu({ container, busy, onQuote, onAsk }: Props) {
   return (
     <div className="sel-menu" role="menu" style={{ left: x, top: y, width: W }} onMouseDown={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}>
       <div className="sel-menu-head" title={q.text}>« {preview} »</div>
-      <button role="menuitem" className="primary" onClick={run(() => onQuote(q))}>💬 Répondre à ce passage</button>
+      <button role="menuitem" className="primary" onClick={run(() => onQuote(q))}>Répondre à ce passage</button>
       <div className="sel-sep" />
       {QUICK_ASKS.map((a) => (
         <button key={a.id} role="menuitem" disabled={busy} title={busy ? 'Une réponse est déjà en cours' : a.prompt} onClick={run(() => onAsk(q, a.prompt))}>{a.label}</button>
       ))}
       <div className="sel-sep" />
-      <button role="menuitem" onClick={run(() => { navigator.clipboard?.writeText(q.text).catch(() => { /* presse-papiers refusé */ }); })}>📋 Copier</button>
+      <button role="menuitem" onClick={run(() => { navigator.clipboard?.writeText(q.text).catch(() => { /* presse-papiers refusé */ }); })}>Copier</button>
     </div>
   );
 }
