@@ -98,7 +98,7 @@ export function OllamaSetup() {
               <button className="btn primary" disabled={working} onClick={() => run('start')}>{busy === 'start' ? 'Démarrage…' : 'Démarrer Ollama'}</button>
               <button className="btn ghost sm" disabled={working} onClick={() => check()}>{busy === 'check' ? '…' : '⟳ Revérifier'}</button>
               <div className="spacer" />
-              <button className="btn sm" onClick={() => go('models')}>Gestion des modèles</button>
+              <button className="btn sm" onClick={() => go('models')}>Modèles</button>
             </div>
             <p className="small muted" style={{ marginBottom: 0 }}>
               {st.platform === 'win32'

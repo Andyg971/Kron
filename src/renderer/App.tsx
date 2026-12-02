@@ -40,12 +40,12 @@ const Ctx = createContext<Store>(null as any);
 export const useStore = () => useContext(Ctx);
 
 const NAV: { id: Section; label: string; ico: string }[] = [
-  { id: 'chat', label: 'Chat IA', ico: 'chat' },
-  { id: 'models', label: 'Gestion des modèles', ico: 'cpu' },
-  { id: 'code', label: 'Programmation', ico: 'code' },
+  { id: 'chat', label: 'Chat', ico: 'chat' },
+  { id: 'models', label: 'Modèles', ico: 'cpu' },
+  { id: 'code', label: 'Code', ico: 'code' },
   { id: 'design', label: 'Design', ico: 'pen' },
   { id: 'reverse', label: 'Reverse Engineering', ico: 'search' },
-  { id: 'explorer', label: 'Explorateur de fichiers', ico: 'folder' },
+  { id: 'explorer', label: 'Fichiers', ico: 'folder' },
   { id: 'mcp', label: 'Outils MCP', ico: 'plug' },
   { id: 'perf', label: 'Performances système', ico: 'chart' },
   { id: 'providers', label: 'Connecteurs IA', ico: 'link' },

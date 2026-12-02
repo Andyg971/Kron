@@ -35,12 +35,12 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 
 | Section | Ce que ça fait |
 |---|---|
-| **Chat IA** | Conversation en streaming, 4 modes (**Rapide**, **Assistant**, **Code**, **Raisonnement**), pièces jointes, rendu Markdown, bouton Arrêter, historique. **Clic droit sur un passage sélectionné** pour y répondre précisément, **skills `/`** (`/caveman`…) et **rtk** pour économiser des tokens. Voir [Répondre à un passage](#répondre-à-un-passage-sélectionné) et [Skills et rtk](#skills-et-rtk--économiser-des-tokens). |
-| **Gestion des modèles** | Liste des modèles installés, téléchargement avec progression, suppression, chargement/déchargement de la mémoire. |
-| **Programmation** | Vous choisissez un dossier projet : l'IA l'explore, **propose un plan, attend votre accord**, puis modifie, build et teste. |
+| **Chat** | Conversation en streaming, 4 modes (**Rapide**, **Assistant**, **Code**, **Raisonnement**), pièces jointes, rendu Markdown, bouton Arrêter, historique. **Clic droit sur un passage sélectionné** pour y répondre précisément, **skills `/`** (`/caveman`…) et **rtk** pour économiser des tokens. Voir [Répondre à un passage](#répondre-à-un-passage-sélectionné) et [Skills et rtk](#skills-et-rtk--économiser-des-tokens). |
+| **Modèles** | Liste des modèles installés, téléchargement avec progression, suppression, chargement/déchargement de la mémoire. |
+| **Code** | Vous choisissez un dossier projet : l'IA l'explore, **propose un plan, attend votre accord**, puis modifie, build et teste. |
 | **Design** | Trois modes : **maquette web** (HTML/CSS), **écran mobile** (iPhone 390 × 844 ou Android 412 × 915, barre d'état, barre d'onglets et codes du système), **visuel SVG** (logos, icônes, bannières, affiches). Charte graphique imposée au modèle. L'aperçu rend à la taille d'un vrai écran : la page web en 1280 px réduite pour tenir, l'écran mobile dans un châssis de téléphone. Fenêtre séparée en taille réelle, historique des versions, vue code, retouche de l'existant, export `.html`, `.svg`, `.png`. |
 | **Reverse Engineering** | Analyse de pseudo-code Ghidra/IDA, C/C++ ou assembleur : explication, structures, vulnérabilités, rapport `.md`. |
-| **Explorateur de fichiers** | Navigation en lecture seule dans vos dossiers autorisés, aperçu, « Joindre au chat ». |
+| **Fichiers** | Navigation en lecture seule dans vos dossiers autorisés, aperçu, « Joindre au chat ». |
 | **Outils MCP** | État des serveurs, liste des outils (activables un par un), **journal des actions avec annulation**. |
 | **Performances** | CPU, RAM, GPU en direct, modèle chargé (répartition CPU/GPU), bouton **Vérifier l'utilisation GPU** (lance un vrai `ollama ps`). |
 | **Connecteurs IA** | Ce qui tourne en local (Ollama) et les services en ligne que vous ajoutez : Anthropic, OpenAI, Mistral, Groq, OpenRouter, DeepSeek ou tout service compatible OpenAI. Clés chiffrées par le système. |
@@ -65,7 +65,7 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 1. Installez **[Ollama pour Windows](https://ollama.com/download)** et lancez-le. *(Kron sait aussi l'installer pour vous : voir ci-dessous.)*
 2. Téléchargez **[Installer-Kron.exe](https://github.com/Andyg971/KronAi/releases/latest/download/Installer-Kron.exe)**.
 3. Lancez-le : Kron s'installe pour votre utilisateur (aucun droit administrateur) et crée un **raccourci sur le Bureau**.
-4. Ouvrez Kron, puis **Gestion des modèles** pour télécharger un modèle (`qwen2.5:3b` pour commencer : léger et rapide).
+4. Ouvrez Kron, puis **Modèles** pour télécharger un modèle (`qwen2.5:3b` pour commencer : léger et rapide).
 
 > Windows peut afficher un avertissement « SmartScreen » car l'installateur n'est pas signé numériquement : cliquez sur *Informations complémentaires* puis *Exécuter quand même*.
 
@@ -124,7 +124,7 @@ Sur Windows, vous pouvez aussi double-cliquer sur **`Lancer KronAi.cmd`** ; sur 
 
 1. Vérifiez en haut de l'écran que **Ollama** et **MCP** sont au vert.
 2. Dans **Paramètres**, vérifiez les **dossiers autorisés** (Documents et Bureau par défaut).
-3. Ouvrez **Chat IA**, choisissez un mode et posez votre question.
+3. Ouvrez **Chat**, choisissez un mode et posez votre question.
 4. Pour que l'IA modifie des fichiers, passez de **Lecture seule** à **Modification** dans la barre du haut. Chaque action sensible vous demandera confirmation.
 
 ## Design : maquettes web, écrans mobiles et visuels

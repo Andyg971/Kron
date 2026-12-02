@@ -1,6 +1,6 @@
 {
   "name": "kronai",
-  "version": "1.9.2",
+  "version": "1.9.3",
   "description": "Kron — interface locale pour Ollama (Ollama + MCP Desktop Commander + Ghidra)",
   "main": "dist/main.cjs",
   "scripts": {
