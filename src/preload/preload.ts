@@ -50,6 +50,11 @@ const api = {
     onThinking: on('design:thinking'),
   },
   app: { info: invoke('app:info') },
+  quick: {
+    hide: invoke('quick:hide'), pending: invoke('quick:pending'), shortcutStatus: invoke('quick:shortcut-status'), openInApp: invoke('quick:open-in-app'),
+    onOpen: on('quick:open'),
+  },
+  nav: { onConversation: on('nav:conversation') },
 };
 
 contextBridge.exposeInMainWorld('kron', api);

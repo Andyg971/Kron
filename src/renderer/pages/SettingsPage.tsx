@@ -23,6 +23,8 @@ export function SettingsPage() {
   useEffect(() => { kron.app.info().then(setInfo); }, []);
   useEffect(() => { setGhPath(settings?.ghidraPath || ''); }, [settings?.ghidraPath]);
   useEffect(() => { kron.ghidra.status().then(setGh); }, []);
+  const [shortcut, setShortcut] = useState<{ active: string; error?: string } | null>(null);
+  useEffect(() => { kron.quick.shortcutStatus().then(setShortcut); }, []);
 
   async function detectGhidra(path?: string) {
     setGhBusy(true);
@@ -132,6 +134,17 @@ export function SettingsPage() {
             <span className="small">Décharger l’ancien modèle quand j’en change (un seul gros modèle en RAM)</span>
           </div>
         </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3>Question rapide</h3>
+        <label className="field">Raccourci clavier global
+          <input className="input mono" defaultValue={settings.quickShortcut} placeholder="vide = désactivé"
+            onBlur={async (e) => { await saveSettings({ quickShortcut: e.target.value }); setShortcut(await kron.quick.shortcutStatus()); }} />
+          <span className="small muted">Ouvre une petite fenêtre de question au-dessus de n’importe quelle application, avec le texte que vous venez de copier. Format : CommandOrControl+Shift+Space, Alt+K… Laissez vide pour désactiver.</span>
+          {shortcut?.error ? <span className="small" style={{ color: 'var(--err-text)' }}>{shortcut.error}</span>
+            : shortcut?.active ? <span className="small muted">Actif : {shortcut.active}</span> : null}
+        </label>
       </div>
 
       <div className="card" style={{ marginBottom: 14 }}>

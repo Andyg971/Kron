@@ -24,6 +24,7 @@ import { evaluate, matchesAutoApprove } from '../../src/main/security';
 import * as skills from '../../src/main/skills';
 import * as rtk from '../../src/main/rtk';
 import * as semantic from '../../src/main/semantic';
+import * as quick from '../../src/main/quick';
 import { parseSlash, nextLevel, slashSuggestions } from '../../src/renderer/skillsUtil';
 import { cleanError } from '../../src/renderer/errors';
 
@@ -89,6 +90,15 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(s0.state === 'connected', `connexion MCP (${s0.serverVersion}) ${s0.error || ''}`);
   const tools = mcp.allTools();
   ok(tools.some((t) => t.name === 'read_file') && tools.some((t) => t.name === 'start_process'), `${tools.length} outils réels listés`);
+
+  console.log('\n[Question rapide : raccourci global]');
+  ok(loadSettings().quickShortcut === 'CommandOrControl+Shift+Space', 'raccourci par défaut');
+  ok(quick.register('CommandOrControl+Shift+Space').ok && quick.shortcutStatus().active === 'CommandOrControl+Shift+Space', 'raccourci enregistré');
+  ok(/déjà pris/.test(quick.register('Ctrl+Pris').error || '') && quick.shortcutStatus().active === '', 'raccourci déjà pris : message clair, aucun raccourci actif');
+  ok(/invalide/.test(quick.register('Ctrl+Inconnu').error || ''), 'raccourci invalide : message clair');
+  ok(quick.register('  ').ok && quick.shortcutStatus().active === '' && !quick.shortcutStatus().error, 'raccourci vide : désactivé');
+  saveSettings({ quickShortcut: '  Alt+K  ' });
+  ok(loadSettings().quickShortcut === 'Alt+K', 'raccourci nettoyé à l’enregistrement');
 
   console.log('\n[Recherche par le sens dans un projet]');
   {

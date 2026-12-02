@@ -44,6 +44,8 @@ export interface Settings {
   rtkCommands: string[];
   /** modèle Ollama d'embedding pour la recherche par le sens dans un projet */
   embedModel: string;
+  /** raccourci clavier global de la question rapide (format Electron, vide = désactivé) */
+  quickShortcut: string;
 }
 
 export type ModelRole = keyof Settings['modeModels'];

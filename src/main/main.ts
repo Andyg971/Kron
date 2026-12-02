@@ -16,6 +16,7 @@ import * as design from './design';
 import * as sys from './system';
 import * as fsx from './fsx';
 import * as semantic from './semantic';
+import * as quick from './quick';
 import { isInsideAllowed } from './security';
 import { readJournal, undo, undoRun, housekeeping } from './journal';
 import * as winState from './window-state';
@@ -126,7 +127,8 @@ function createWindow() {
   } else {
     Menu.setApplicationMenu(null);
   }
-  win.on('closed', () => { win = null; });
+  // La fenêtre de question rapide, cachée, empêcherait l'application de se fermer.
+  win.on('closed', () => { win = null; quick.dispose(); });
   // Les liens externes s'ouvrent dans le navigateur, jamais dans l'app.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
@@ -161,7 +163,21 @@ function registerIpc() {
       ghidra.invalidate();
       ghidra.detect(true).finally(() => send('mcp:changed', null));
     }
+    if (patch.quickShortcut !== undefined && patch.quickShortcut !== before.quickShortcut) quick.register(s.quickShortcut);
     return s;
+  });
+
+  // Question rapide (raccourci global)
+  h('quick:hide', () => quick.hide());
+  h('quick:pending', () => quick.pendingOpen());
+  h('quick:shortcut-status', () => quick.shortcutStatus());
+  h('quick:open-in-app', (id: string) => {
+    quick.hide();
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    send('nav:conversation', String(id ?? ''));
   });
 
   // Ollama
@@ -187,7 +203,12 @@ function registerIpc() {
   h('mcp:call', (name: string, args: any) => agent.manualCall(name, args, confirm));
 
   // Agent / conversations
-  h('agent:run', (input: agent.RunInput) => { agent.run(input, (e) => send('agent:event', e), confirm); return true; });
+  // Les événements reviennent à la fenêtre qui a lancé la tâche (fenêtre principale ou question rapide).
+  ipcMain.handle('agent:run', (e, input: agent.RunInput) => {
+    const target = e.sender;
+    agent.run(input, (ev) => { if (!quitting && !target.isDestroyed()) target.send('agent:event', ev); }, confirm);
+    return true;
+  });
   h('agent:abort', (runId: string) => agent.abort(runId));
   h('confirm:respond', (id: string, ok: boolean) => { const r = pendingConfirms.get(id); pendingConfirms.delete(id); r?.(ok); });
   h('conv:list', () => listConversations());
@@ -366,6 +387,7 @@ else {
     housekeeping();
     mcp.setMcpChangeListener(() => send('mcp:changed', mcp.statuses()));
     semantic.setProgressListener((e) => send('index:event', e));
+    quick.register(loadSettings().quickShortcut);
     createWindow();
     mcp.startAll();
     // Détection de Ghidra en arrière-plan : décide si ses outils sont proposés à l'IA.

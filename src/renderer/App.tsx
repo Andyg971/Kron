@@ -92,6 +92,8 @@ export function App() {
     refreshConversations();
     kron.mcp.status().then(setMcp);
     const off = kron.mcp.onChanged((s) => { if (s) setMcp(s); else kron.mcp.status().then(setMcp); });
+    // « Ouvrir dans Kron » depuis la question rapide.
+    const offNav = kron.nav.onConversation((id: string) => { refreshConversations(); if (id) go('chat', { conversationId: id }); });
     const t = setInterval(async () => {
       const st = await kron.ollama.status();
       setOllama((prev) => {
@@ -99,7 +101,7 @@ export function App() {
         return JSON.stringify(prev) === JSON.stringify(st) ? prev : st;
       });
     }, 5000);
-    return () => { off(); clearInterval(t); };
+    return () => { off(); offNav(); clearInterval(t); };
   }, []);
 
   // Ne jamais supposer qu'un modèle est installé : si le modèle choisi n'existe pas, on prend le premier disponible.
