@@ -7,6 +7,7 @@ import type { ActiveSkill, AgentEvent, ChatMessage, ChatMode, IndexEvent, IndexS
 import { cleanError } from '../errors';
 import { pickModel } from '../modelPick';
 import { SelectionMenu } from '../components/SelectionMenu';
+import { PromptTemplates } from '../components/PromptTemplates';
 import { nextLevel, parseSlash, slashSuggestions } from '../skillsUtil';
 
 interface Props {
@@ -237,6 +238,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
   const [skillList, setSkillList] = useState<SkillInfo[]>([]);
   const [slashIdx, setSlashIdx] = useState(0);
   const [slashOff, setSlashOff] = useState(false);
+  const [showPrompts, setShowPrompts] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -430,6 +432,10 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
       <SelectionMenu container={scrollRef} busy={!!runId} onQuote={addQuote} onAsk={(q, prompt) => send(prompt, undefined, { quotes: [q], keepDraft: true })} />
       <div className="composer-wrap">
         <div className="composer">
+          {showPrompts && (
+            <PromptTemplates draft={input} toast={toast} onClose={() => setShowPrompts(false)}
+              onUse={(t) => { setInput(t); setShowPrompts(false); setPreview(false); setTimeout(() => taRef.current?.focus(), 0); }} />
+          )}
           {slashList.length > 0 && (
             <div className="slash-pop" role="listbox">
               {slashList.map((sk, i) => (
@@ -491,6 +497,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
           )}
           <div className="composer-bar">
             <button className="btn ghost sm" onClick={attach} title="Joindre des fichiers texte"><Icon name="clip" size={15} /> Joindre</button>
+            <button className={`btn ghost sm ${showPrompts ? 'on' : ''}`} onClick={() => setShowPrompts(!showPrompts)} title="Modèles de demandes réutilisables, avec des {variables} à remplir"><Icon name="file" size={15} /> Modèles</button>
             <button className={`btn ghost sm`} onClick={() => setPreview(!preview)} title="Aperçu Markdown">{preview ? <><Icon name="edit" size={15} /> Éditer</> : <><Icon name="eye" size={15} /> Aperçu</>}</button>
             {mode === 'chat' ? (
               <div className="seg" style={{ marginLeft: 4 }}>

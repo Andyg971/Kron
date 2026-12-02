@@ -343,3 +343,13 @@ label.field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px
 .quick-q { color: var(--muted); font-size: 12.5px; margin-bottom: 8px; }
 .quick-input { resize: none; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); color: var(--text); font: inherit; font-size: 14px; padding: 9px 12px; outline: 0; }
 .quick-input:focus { border-color: var(--accent); }
+
+/* Modèles de demandes */
+.prompt-pop { max-height: 320px; overflow-y: auto; }
+.prompt-pop-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 6px 9px; font-size: 13px; }
+.prompt-item { display: flex; align-items: center; }
+.prompt-item > button:first-child { flex: 1; min-width: 0; }
+.prompt-item .x { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 4px 8px; }
+.prompt-item .x:hover { color: var(--err-text); }
+.prompt-var { display: flex; align-items: center; gap: 10px; padding: 4px 9px; font-size: 13px; }
+.prompt-var span { min-width: 110px; color: var(--text-2); }

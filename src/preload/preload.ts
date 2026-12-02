@@ -20,6 +20,7 @@ const api = {
   confirm: { respond: invoke('confirm:respond'), onRequest: on('confirm:request'), onCancel: on('confirm:cancel') },
   conv: { list: invoke('conv:list'), get: invoke('conv:get'), delete: invoke('conv:delete'), rename: invoke('conv:rename'), search: invoke('conv:search'), export: invoke('conv:export') },
   skills: { list: invoke('skills:list'), save: invoke('skills:save'), remove: invoke('skills:delete'), openFolder: invoke('skills:open-folder') },
+  prompts: { list: invoke('prompts:list'), save: invoke('prompts:save'), remove: invoke('prompts:delete') },
   rtk: { status: invoke('rtk:status'), gain: invoke('rtk:gain') },
   index: { status: invoke('index:status'), build: invoke('index:build'), cancel: invoke('index:cancel'), onEvent: on('index:event') },
   journal: { list: invoke('journal:list'), undo: invoke('journal:undo'), undoRun: invoke('journal:undo-run'), openFolder: invoke('journal:open-folder') },

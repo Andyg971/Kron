@@ -17,6 +17,7 @@ import * as sys from './system';
 import * as fsx from './fsx';
 import * as semantic from './semantic';
 import * as quick from './quick';
+import * as prompts from './prompts';
 import { isInsideAllowed } from './security';
 import { readJournal, undo, undoRun, housekeeping } from './journal';
 import * as winState from './window-state';
@@ -230,6 +231,9 @@ function registerIpc() {
   h('skills:save', (name: string, description: string, body: string) => skills.saveCustomSkill(name, description, body));
   h('skills:delete', (name: string) => skills.deleteCustomSkill(name));
   h('skills:open-folder', () => shell.openPath(skills.skillsFolder()));
+  h('prompts:list', () => prompts.listPrompts());
+  h('prompts:save', (p: any) => prompts.savePrompt(p ?? {}));
+  h('prompts:delete', (id: string) => prompts.deletePrompt(String(id ?? '')));
   h('rtk:status', (force?: boolean) => rtk.status(!!force));
   h('rtk:gain', () => rtk.gain());
 

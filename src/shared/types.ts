@@ -242,6 +242,9 @@ export interface SearchHit {
   text: string;
 }
 
+/** Modèle de demande réutilisable ; le texte peut contenir des variables {nom}. */
+export interface PromptTemplate { id: string; title: string; text: string }
+
 /** Bilan de l'annulation d'une tâche entière. */
 export interface RunUndoReport {
   undone: string[];

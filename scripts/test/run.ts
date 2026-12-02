@@ -25,6 +25,8 @@ import * as skills from '../../src/main/skills';
 import * as rtk from '../../src/main/rtk';
 import * as semantic from '../../src/main/semantic';
 import * as quick from '../../src/main/quick';
+import * as prompts from '../../src/main/prompts';
+import { fillTemplate, templateVars } from '../../src/shared/templates';
 import { parseSlash, nextLevel, slashSuggestions } from '../../src/renderer/skillsUtil';
 import { cleanError } from '../../src/renderer/errors';
 
@@ -81,6 +83,24 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
     const md = conversationToMarkdown(JSON.parse(fs.readFileSync(path.join(dataDir('conversations'), 'c_search1.json'), 'utf8')));
     ok(md.startsWith('# Réglage du proxy') && /## Vous/.test(md) && /> passage cité/.test(md) && /`write_file` C:\/x\/nginx.conf \(done\)/.test(md) && !/sortie-outil/.test(md), 'export Markdown : titre, messages, citations, actions, sans sorties brutes');
     ok(exportFileName({ title: 'a/b:c*?' } as any) === 'a b c.md', 'nom de fichier d’export nettoyé');
+  }
+
+  console.log('\n[Modèles de demandes]');
+  {
+    ok(JSON.stringify(templateVars('Revue de {fichier} en {langue}, puis {fichier}')) === '["fichier","langue"]', 'variables d’un modèle, sans doublon');
+    ok(templateVars('pas de {} ni { espace} ni {a\nb}').length === 0, 'accolades vides ou mal formées ignorées');
+    ok(fillTemplate('Revue de {fichier} en {langue}', { fichier: 'main.c' }) === 'Revue de main.c en {langue}', 'variable remplie ; variable vide laissée telle quelle');
+    ok(prompts.listPrompts().some((p) => p.title === 'Revue de code'), 'modèles fournis au premier lancement');
+    const n = prompts.listPrompts().length;
+    const after = prompts.savePrompt({ title: '  Mon modèle ', text: 'Résume {sujet}' });
+    const mine = after.find((p) => p.title === 'Mon modèle');
+    ok(after.length === n + 1 && mine?.text === 'Résume {sujet}', 'enregistrement d’un modèle (nom nettoyé)');
+    prompts.savePrompt({ id: mine!.id, title: 'Mon modèle', text: 'Résume {sujet} en 3 points' });
+    ok(prompts.listPrompts().find((p) => p.id === mine!.id)?.text === 'Résume {sujet} en 3 points', 'modification d’un modèle existant');
+    let err = '';
+    try { prompts.savePrompt({ title: '', text: 'x' }); } catch (e: any) { err = e.message; }
+    ok(/nom/.test(err), 'modèle sans nom refusé');
+    ok(!prompts.deletePrompt(mine!.id).some((p) => p.id === mine!.id) && prompts.listPrompts().length === n, 'suppression d’un modèle');
   }
 
   console.log('\n[MCP Desktop Commander]');
