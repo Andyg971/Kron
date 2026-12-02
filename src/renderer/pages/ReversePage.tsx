@@ -1,4 +1,5 @@
 import { GhidraSetup } from '../components/GhidraSetup';
+import { BinaryDiff } from '../components/BinaryDiff';
 import React, { useEffect, useRef, useState } from 'react';
 import { fmtBytes, kron, uid } from '../api';
 import { useStore } from '../App';
@@ -238,6 +239,17 @@ export function ReversePage() {
           </div>
         )}
       </div>
+
+      <BinaryDiff ghidraReady={!!gh?.found} toast={toast}
+        onAllow={async (folder) => { if (settings) { await saveSettings({ allowedFolders: [...settings.allowedFolders, folder] }); toast(`Dossier autorisé : ${folder}`); } }}
+        onExplain={(report, name) => {
+          setCode(report);
+          setFileName(name);
+          setLanguage('c');
+          setTask('custom');
+          setCustom('Compare l’ancienne et la nouvelle version de ce binaire : pour chaque fonction modifiée ou ajoutée, explique ce qui change et pourquoi (correctif de bug, faille de sécurité corrigée, nouvelle fonctionnalité…). Termine par un résumé de ce que corrige la mise à jour.');
+          toast('Différences placées dans la zone d’analyse : lancez « Analyser ».');
+        }} />
 
       <div className="notice warn" style={{ marginBottom: 14 }}>
         La décompilation perd les noms, les types et les commentaires d’origine. Kron propose des <b>hypothèses</b> et une reconstruction <b>plausible</b>, jamais le code source original exact.

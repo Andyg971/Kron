@@ -31,6 +31,7 @@ import * as advisor from '../../src/shared/advisor';
 import * as compare from '../../src/main/compare';
 import * as whisper from '../../src/main/whisper';
 import * as scheduler from '../../src/main/scheduler';
+import * as bindiff from '../../src/shared/bindiff';
 import { encodeWav } from '../../src/shared/wav';
 import { parseSlash, nextLevel, slashSuggestions } from '../../src/renderer/skillsUtil';
 import { cleanError } from '../../src/renderer/errors';
@@ -208,6 +209,33 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
     scheduler.stop();
     ok((await scheduler.runTask(task.id))?.lastError === 'Ollama hors ligne', 'échec : l’erreur est notée sur la tâche');
     ok(scheduler.deleteTask(task.id).every((x) => x.id !== task.id), 'suppression d’une tâche');
+  }
+
+  console.log('\n[Comparer deux versions d’un binaire]');
+  {
+    const f = (name: string, addr: string, code: string) => ({ name, addr, code });
+    const A = [
+      f('main', '00401000', 'int main(void)\n{\n  FUN_00401200(1);\n  return 0;\n}'),
+      f('FUN_00401200', '00401200', 'void FUN_00401200(int n)\n{\n  puts(s_Bonjour_00405000);\n}'),
+      f('FUN_00401300', '00401300', 'int FUN_00401300(char *p,int n)\n{\n  int i;\n  char buf[16];\n  for (i = 0; i < n; i++) {\n    buf[i] = p[i];\n  }\n  return buf[0];\n}'),
+      f('FUN_00401400', '00401400', 'void FUN_00401400(void)\n{\n  ancienne_routine();\n  autre_appel();\n}'),
+    ];
+    const B = [
+      f('main', '00401000', 'int main(void)\n{\n  FUN_00401250(1);\n  return 0;\n}'),
+      f('FUN_00401250', '00401250', 'void FUN_00401250(int n)\n{\n  puts(s_Bonjour_00405100);\n}'),
+      f('FUN_00401350', '00401350', 'int FUN_00401350(char *p,int n)\n{\n  int i;\n  char buf[16];\n  if (n > 16) {\n    n = 16;\n  }\n  for (i = 0; i < n; i++) {\n    buf[i] = p[i];\n  }\n  return buf[0];\n}'),
+      f('FUN_00401500', '00401500', 'int FUN_00401500(void)\n{\n  return verifie_signature();\n}'),
+    ];
+    ok(bindiff.normalizeLine('  FUN_00401200(DAT_00406010, 0x140003000);') === 'FUN_@(DAT_@, 0x@);', 'adresses retirées avant comparaison');
+    const d = bindiff.diffFunctions(A, B);
+    ok(d.unchanged === 2, 'fonctions seulement déplacées (autre adresse) : inchangées');
+    ok(d.modified.length === 1 && d.modified[0].addrA === '00401300' && d.modified[0].addrB === '00401350' && d.modified[0].added === 3 && d.modified[0].removed === 0, 'fonction corrigée : appariée malgré le changement d’adresse, lignes ajoutées comptées');
+    ok(d.added.map((x) => x.name).join() === 'FUN_00401500' && d.removed.map((x) => x.name).join() === 'FUN_00401400', 'fonctions ajoutées et supprimées');
+    const ld = bindiff.lineDiff('a\nb\nc', 'a\nx\nc');
+    ok(ld.map((l) => l.op + l.text).join('|') === ' a|-b|+x| c', 'diff ligne à ligne');
+    const rep = bindiff.diffReport(d, A, B, 'v1.exe', 'v2.exe');
+    ok(/1 modifiées, 1 ajoutées, 1 supprimées/.test(rep) && /\n\+ +if \(n > 16\) \{/.test(rep) && /Nouvelle fonction FUN_00401500/.test(rep),'rapport pour l’IA : résumé, lignes ajoutées, nouvelles fonctions');
+    ok(bindiff.diffReport(d, A, B, 'a', 'b', 300).includes('non incluses'), 'rapport limité à la taille du contexte');
   }
 
   console.log('\n[Conseiller de modèle]');

@@ -361,3 +361,12 @@ label.field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px
 /* Tâches planifiées */
 .task-edit { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
 .task-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+
+/* Comparaison de binaires */
+.bindiff-fn { border-top: 1px solid var(--line); }
+.bindiff-head { display: flex; gap: 10px; align-items: baseline; width: 100%; border: 0; background: none; color: var(--text); cursor: pointer; padding: 7px 2px; text-align: left; font-size: 13px; }
+.bindiff-head .muted:last-child { margin-left: auto; }
+.bindiff-code { max-height: 420px; overflow: auto; font-size: 12px; margin: 0 0 8px; padding: 8px 0; background: var(--bg-2); border-radius: 8px; }
+.bindiff-code div { padding: 0 10px; white-space: pre; }
+.bindiff-code .add { background: color-mix(in srgb, var(--ok, #2e7d32) 16%, transparent); }
+.bindiff-code .del { background: color-mix(in srgb, var(--err-text, #c62828) 16%, transparent); }
