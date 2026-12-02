@@ -4,7 +4,7 @@ import path from 'node:path';
 import { shell } from 'electron';
 import { dataDir, uid } from './store';
 import { expandPath } from './security';
-import type { JournalEntry } from '../shared/types';
+import type { JournalEntry, RunUndoReport } from '../shared/types';
 
 const journalFile = () => {
   fs.mkdirSync(dataDir('logs'), { recursive: true });
@@ -92,7 +92,31 @@ export async function undo(id: string): Promise<string> {
   const e = readJournal(5000).find((x) => x.id === id);
   if (!e?.undo) throw new Error('Cette action ne peut pas être annulée.');
   if (e.undo.done) throw new Error('Action déjà annulée.');
-  const u = e.undo;
+  return undoEntry(e);
+}
+
+const COMMAND_TOOLS = new Set(['start_process', 'interact_with_process']);
+
+/**
+ * Annule toutes les actions d'une tâche de l'agent, de la plus récente à la plus ancienne :
+ * un fichier modifié trois fois revient ainsi à son état d'avant la tâche.
+ * Une erreur n'arrête pas le reste ; le bilan dit ce qui reste à faire à la main.
+ */
+export async function undoRun(runId: string): Promise<RunUndoReport> {
+  const report: RunUndoReport = { undone: [], failed: [], manual: [], commands: [] };
+  if (!runId) return report;
+  const entries = readJournal(Number.MAX_SAFE_INTEGER).filter((e) => e.runId === runId && e.outcome === 'ok'); // déjà du plus récent au plus ancien
+  for (const e of entries) {
+    if (COMMAND_TOOLS.has(e.tool)) { report.commands.push(String(e.args?.command ?? e.args?.input ?? e.tool)); continue; }
+    if (!e.undo || e.undo.done) continue;
+    if (e.undo.kind === 'trash') { report.manual.push(e.undo.files[0]); continue; }
+    try { report.undone.push(await undoEntry(e)); } catch (err: any) { report.failed.push(String(err?.message || err)); }
+  }
+  return report;
+}
+
+async function undoEntry(e: JournalEntry): Promise<string> {
+  const u = e.undo!;
   let msg = '';
   switch (u.kind) {
     case 'restore-file': {
@@ -121,6 +145,6 @@ export async function undo(id: string): Promise<string> {
       throw new Error(`Restaurez « ${path.basename(u.files[0])} » depuis la Corbeille (clic droit → ${process.platform === 'darwin' ? 'Remettre' : 'Restaurer'}).`);
   }
   appendJournal({ ...e, undo: { ...u, done: true } });
-  appendJournal({ tool: 'undo', args: { of: id }, outcome: 'ok', detail: msg });
+  appendJournal({ tool: 'undo', args: { of: e.id }, outcome: 'ok', detail: msg });
   return msg;
 }

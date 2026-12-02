@@ -21,7 +21,7 @@ const api = {
   conv: { list: invoke('conv:list'), get: invoke('conv:get'), delete: invoke('conv:delete'), rename: invoke('conv:rename'), search: invoke('conv:search'), export: invoke('conv:export') },
   skills: { list: invoke('skills:list'), save: invoke('skills:save'), remove: invoke('skills:delete'), openFolder: invoke('skills:open-folder') },
   rtk: { status: invoke('rtk:status'), gain: invoke('rtk:gain') },
-  journal: { list: invoke('journal:list'), undo: invoke('journal:undo'), openFolder: invoke('journal:open-folder') },
+  journal: { list: invoke('journal:list'), undo: invoke('journal:undo'), undoRun: invoke('journal:undo-run'), openFolder: invoke('journal:open-folder') },
   system: { stats: invoke('system:stats') },
   fs: { list: invoke('fs:list'), read: invoke('fs:read'), reveal: invoke('fs:reveal') },
   dialog: { folder: invoke('dialog:folder'), attach: invoke('dialog:attach'), save: invoke('dialog:save'), binary: invoke('dialog:binary') },

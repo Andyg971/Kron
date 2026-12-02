@@ -9,7 +9,7 @@ import * as re from '../../src/main/re';
 import * as ghidra from '../../src/main/ghidra';
 import { saveSettings, loadSettings, saveConversation, searchConversations } from '../../src/main/store';
 import { conversationToMarkdown, exportFileName } from '../../src/shared/convExport';
-import { readJournal, undo, housekeeping } from '../../src/main/journal';
+import { readJournal, undo, undoRun, housekeeping } from '../../src/main/journal';
 import * as system from '../../src/main/system';
 import * as ghSetup from '../../src/main/ghidra-setup';
 import * as update from '../../src/main/update';
@@ -88,6 +88,29 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(s0.state === 'connected', `connexion MCP (${s0.serverVersion}) ${s0.error || ''}`);
   const tools = mcp.allTools();
   ok(tools.some((t) => t.name === 'read_file') && tools.some((t) => t.name === 'start_process'), `${tools.length} outils réels listés`);
+
+  console.log('\n[Annuler toute une tâche]');
+  {
+    const notes = path.join(ALLOWED, 'notes.txt');
+    const neuf = path.join(ALLOWED, 'nouveau.txt');
+    fs.writeFileSync(notes, 'original\n');
+    fake.state.script = [
+      { tool_calls: [{ name: 'write_file', arguments: { path: notes, content: 'version 1', mode: 'rewrite' } }] },
+      { tool_calls: [{ name: 'write_file', arguments: { path: notes, content: 'version 2', mode: 'rewrite' } }] },
+      { tool_calls: [{ name: 'write_file', arguments: { path: neuf, content: 'créé', mode: 'rewrite' } }] },
+      { content: 'fait.' },
+    ];
+    const r = await runAgent({ mode: 'chat', text: 'modifie' }, [true, true, true]);
+    const userMsg = r.conv.messages.find((m: any) => m.role === 'user' && m.content === 'modifie');
+    ok(fs.readFileSync(notes, 'utf8') === 'version 2' && fs.existsSync(neuf), 'la tâche a bien modifié puis créé des fichiers');
+    ok(userMsg?.runId && readJournal().filter((e) => e.runId === userMsg.runId).length === 3, 'chaque action du journal porte l’identifiant de la tâche');
+    const rep = await undoRun(userMsg.runId);
+    ok(rep.undone.length === 3 && !rep.failed.length, 'les 3 actions sont annulées');
+    ok(fs.readFileSync(notes, 'utf8') === 'original\n', 'fichier modifié deux fois : retour à l’état d’avant la tâche');
+    ok(!fs.existsSync(neuf), 'fichier créé par la tâche : envoyé à la Corbeille');
+    ok((await undoRun(userMsg.runId)).undone.length === 0, 'une seconde annulation ne refait rien');
+    ok((await undoRun('')).undone.length === 0, 'identifiant vide : rien n’est annulé');
+  }
 
   // Un serveur MCP dont une dépendance manque : l'utilisateur doit lire la cause, pas seulement « Connection closed ».
   const brokenJs = path.join(T, 'serveur-casse.mjs');
@@ -191,7 +214,7 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(r.confirms[1]?.preview?.includes('# Rapport'), 'aperçu du contenu affiché avant écriture');
   ok(byName('start_process')[0].status === 'done' && /bonjour-kronai/.test(byName('start_process')[0].result), 'commande auto-approuvée exécutée sans confirmation');
   ok(byName('start_process')[1].status === 'denied' && !fs.existsSync(path.join(ALLOWED, 'cmd.txt')), 'commande refusée par l’utilisateur → non exécutée');
-  ok(byName('delete_path')[0].status === 'done' && !fs.existsSync(path.join(ALLOWED, 'main.c')) && fs.readdirSync(path.join(T, 'trash')).length === 1, 'suppression avec confirmation → Corbeille');
+  ok(byName('delete_path')[0].status === 'done' && !fs.existsSync(path.join(ALLOWED, 'main.c')) && fs.readdirSync(path.join(T, 'trash')).some((f) => f.startsWith('main.c.')), 'suppression avec confirmation → Corbeille');
   ok(r.confirms.find((c: any) => c.tool === 'delete_path')?.risk === 'destructive', 'suppression signalée comme destructive');
 
   console.log('\n[Journal & annulation]');

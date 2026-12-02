@@ -16,7 +16,7 @@ import * as design from './design';
 import * as sys from './system';
 import * as fsx from './fsx';
 import { isInsideAllowed } from './security';
-import { readJournal, undo, housekeeping } from './journal';
+import { readJournal, undo, undoRun, housekeeping } from './journal';
 import * as winState from './window-state';
 import { loadSettings, saveSettings, listConversations, getConversation, deleteConversation, saveConversation, searchConversations } from './store';
 import { conversationToMarkdown, exportFileName } from '../shared/convExport';
@@ -213,6 +213,7 @@ function registerIpc() {
   // Journal
   h('journal:list', () => readJournal());
   h('journal:undo', (id: string) => undo(id));
+  h('journal:undo-run', (runId: string) => undoRun(String(runId ?? '')));
   h('journal:open-folder', () => shell.openPath(path.join(app.getPath('userData'), 'logs')));
 
   // Système

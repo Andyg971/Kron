@@ -150,6 +150,8 @@ export interface ChatMessage {
   attachmentText?: string;
   /** passages cités auxquels ce message répond */
   quotes?: QuotedPassage[];
+  /** message utilisateur : identifiant de la tâche qu'il a lancée (voir JournalEntry.runId) */
+  runId?: string;
   createdAt: number;
   stats?: { evalCount?: number; evalDurationMs?: number; tokensPerSec?: number };
   aborted?: boolean;
@@ -204,7 +206,19 @@ export interface JournalEntry {
   detail?: string;
   model?: string;
   conversationId?: string;
+  /** tâche de l'agent (un envoi de message) qui a lancé l'action : permet de tout annuler d'un coup */
+  runId?: string;
   undo?: { kind: 'restore-file' | 'delete-created' | 'move-back' | 'trash'; files: string[]; backupDir?: string; done?: boolean; from?: string; to?: string };
+}
+
+/** Bilan de l'annulation d'une tâche entière. */
+export interface RunUndoReport {
+  undone: string[];
+  failed: string[];
+  /** suppressions envoyées à la Corbeille : à restaurer à la main */
+  manual: string[];
+  /** commandes exécutées, que Kron ne sait pas annuler */
+  commands: string[];
 }
 
 export type AgentEvent =

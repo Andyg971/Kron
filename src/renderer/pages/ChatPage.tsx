@@ -3,7 +3,8 @@ import { Icon, type IconName } from '../components/Icon';
 import { kron, uid } from '../api';
 import { useStore } from '../App';
 import { Markdown } from '../components/Markdown';
-import type { ActiveSkill, AgentEvent, ChatMessage, ChatMode, ModelRole, QuotedPassage, SkillInfo, ToolCallRecord } from '../../shared/types';
+import type { ActiveSkill, AgentEvent, ChatMessage, ChatMode, ModelRole, QuotedPassage, RunUndoReport, SkillInfo, ToolCallRecord } from '../../shared/types';
+import { cleanError } from '../errors';
 import { pickModel } from '../modelPick';
 import { SelectionMenu } from '../components/SelectionMenu';
 import { nextLevel, parseSlash, slashSuggestions } from '../skillsUtil';
@@ -102,7 +103,56 @@ function MessageView({ m, streaming, onJump }: { m: ChatMessage; streaming: bool
   );
 }
 
-const SUGGEST_CHAT: { i?: IconName; t: string; p: string; m?: ChatMode }[] = [
+/** Outils qui changent quelque chose sur le disque : seule une tâche qui en a utilisé un propose « Annuler la tâche ». */
+const CHANGING_TOOLS = new Set(['write_file', 'edit_block', 'create_directory', 'move_file', 'delete_path', 'write_pdf', 'start_process', 'interact_with_process']);
+
+/** Dernier message de chaque tâche ayant modifié quelque chose → identifiant de la tâche. */
+function undoableRuns(messages: ChatMessage[]): Map<string, string> {
+  const out = new Map<string, string>();
+  let run: string | undefined;
+  let changed = false;
+  let last = '';
+  const close = () => { if (run && changed && last) out.set(last, run); };
+  for (const m of messages) {
+    if (m.role === 'user') { close(); run = m.runId; changed = false; last = ''; continue; }
+    if (m.role === 'assistant') last = m.id;
+    if (m.toolCalls?.some((c) => c.status === 'done' && CHANGING_TOOLS.has(c.name))) changed = true;
+  }
+  close();
+  return out;
+}
+
+function reportText(r: RunUndoReport): string {
+  const parts = [r.undone.length ? `${r.undone.length} action(s) annulée(s).` : 'Aucune modification de fichier à annuler.'];
+  if (r.failed.length) parts.push(`Échecs : ${r.failed.join(' ; ')}`);
+  if (r.manual.length) parts.push(`À restaurer depuis la Corbeille : ${r.manual.join(', ')}`);
+  if (r.commands.length) parts.push(`Commandes non annulables : ${r.commands.join(' ; ')}`);
+  return parts.join(' ');
+}
+
+function UndoRunButton({ runId }: { runId: string }) {
+  const { toast } = useStore();
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
+  async function go() {
+    if (!confirm('Annuler toutes les modifications de fichiers faites par cette tâche ? Les fichiers reviennent à leur état d’avant la tâche.')) return;
+    setState('busy');
+    try {
+      const r: RunUndoReport = await kron.journal.undoRun(runId);
+      setState('done');
+      toast(reportText(r), r.failed.length > 0);
+    } catch (e: any) { setState('idle'); toast(cleanError(e), true); }
+  }
+  if (state === 'done') return <div className="small muted undo-run">Tâche annulée.</div>;
+  return (
+    <div className="undo-run">
+      <button className="btn sm ghost" disabled={state === 'busy'} onClick={go} title="Remet les fichiers créés, modifiés ou déplacés par cette tâche dans leur état d’avant. Les commandes lancées ne peuvent pas être annulées.">
+        <Icon name="refresh" size={14} /> {state === 'busy' ? 'Annulation…' : 'Annuler toute la tâche'}
+      </button>
+    </div>
+  );
+}
+
+const SUGGEST_CHAT:{ i?: IconName; t: string; p: string; m?: ChatMode }[] = [
   { i: 'bolt', t: 'Question rapide', p: 'Explique-moi la différence entre TCP et UDP en 5 points.', m: 'fast' },
   { i: 'wrench', t: 'Explorer mon Bureau', p: 'Liste le contenu de mon Bureau et résume ce que tu y trouves.', m: 'chat' },
   { i: 'wrench', t: 'Écrire un rapport', p: 'Crée un fichier Markdown « notes-kronai.md » dans Documents avec un modèle de rapport technique.', m: 'chat' },
@@ -303,6 +353,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
   const dcOk = mcp.find((m) => m.id === 'desktop-commander')?.state === 'connected';
   const suggestions = mode === 'code' ? SUGGEST_CODE : SUGGEST_CHAT;
   const slashList = slashOff ? [] : slashSuggestions(input, skillList);
+  const undoable = undoableRuns(messages);
 
   return (
     <div className="chat">
@@ -328,7 +379,12 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
           </div>
         ) : (
           <div className="chat-inner">
-            {messages.map((m) => <MessageView key={m.id} m={m} streaming={m.id === streamingId} onJump={jumpTo} />)}
+            {messages.map((m) => (
+              <React.Fragment key={m.id}>
+                <MessageView m={m} streaming={m.id === streamingId} onJump={jumpTo} />
+                {!runId && undoable.has(m.id) && <UndoRunButton runId={undoable.get(m.id)!} />}
+              </React.Fragment>
+            ))}
           </div>
         )}
       </div>

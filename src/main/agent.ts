@@ -205,6 +205,7 @@ export async function run(input: RunInput, emit: Emit, confirm: Confirm): Promis
     id: uid('m_'),
     role: 'user',
     content: input.text,
+    runId: input.runId,
     createdAt: Date.now(),
     ...(quotes.length ? { quotes } : {}),
     attachments: input.attachments?.map((a) => ({ name: a.name, path: a.path, chars: a.text.length })),
@@ -354,7 +355,7 @@ type GuardResult = { status: 'done' | 'error' | 'blocked' | 'denied'; text: stri
 /** Seul point d'entrée pour exécuter un outil : sécurité, confirmation, sauvegarde d'annulation, journal. */
 async function guardedCall(name: string, args: any, tool: { readOnly?: boolean; native?: boolean; server?: string }, ctx: GuardCtx): Promise<GuardResult> {
   const s = loadSettings();
-  const meta = { model: ctx.model, conversationId: ctx.conversationId };
+  const meta = { model: ctx.model, conversationId: ctx.conversationId, ...(ctx.fromAgent ? { runId: ctx.runId } : {}) };
   const d = evaluate(name, args, s, { readOnlyHint: tool.readOnly, foreign: !tool.native && tool.server !== 'desktop-commander' });
   if (!d.allowed) {
     appendJournal({ tool: name, args, outcome: 'blocked', detail: d.blockReason, ...meta });
