@@ -27,6 +27,7 @@ import * as semantic from '../../src/main/semantic';
 import * as quick from '../../src/main/quick';
 import * as prompts from '../../src/main/prompts';
 import { fillTemplate, templateVars } from '../../src/shared/templates';
+import * as advisor from '../../src/shared/advisor';
 import { parseSlash, nextLevel, slashSuggestions } from '../../src/renderer/skillsUtil';
 import { cleanError } from '../../src/renderer/errors';
 
@@ -101,6 +102,24 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
     try { prompts.savePrompt({ title: '', text: 'x' }); } catch (e: any) { err = e.message; }
     ok(/nom/.test(err), 'modèle sans nom refusé');
     ok(!prompts.deletePrompt(mine!.id).some((p) => p.id === mine!.id) && prompts.listPrompts().length === n, 'suppression d’un modèle');
+  }
+
+  console.log('\n[Conseiller de modèle]');
+  {
+    const GB = 1e9;
+    ok(advisor.paramsOf({ name: 'x', size: 4.7 * GB, parameterSize: '7.6B' }) === 7.6 && advisor.paramsOf({ name: 'x', size: 0, parameterSize: '500M' }) === 0.5, 'paramètres lus dans « 7.6B » et « 500M »');
+    ok(Math.round(advisor.paramsOf({ name: 'x', size: 6 * GB })) === 10, 'paramètres déduits de la taille quand Ollama ne les donne pas');
+    const inst = [{ name: 'qwen2.5-coder:7b', size: 4.7 * GB, parameterSize: '7.6B' }, { name: 'gros:70b', size: 40 * GB, parameterSize: '70B' }];
+    const a8 = advisor.advise(8 * GB, inst, 'qwen2.5-coder:7b', ['Intel(R) UHD Graphics'], 'win32', 8192);
+    ok(a8.installed.find((m) => m.name === 'gros:70b')?.verdict === 'too-big', '8 Go : un modèle de 70B est trop gros');
+    ok(a8.installed.find((m) => m.name === 'qwen2.5-coder:7b')?.verdict !== 'ok', '8 Go : un 7B est au mieux limite');
+    ok(a8.suggested.some((c) => c.name === 'qwen2.5:3b') && !a8.suggested.some((c) => /14b|32b/.test(c.name)), '8 Go : seuls les petits modèles sont proposés');
+    ok(/processeur/.test(a8.gpuNote), 'GPU Intel : prévient que le calcul se fait sur le processeur');
+    const a32 = advisor.advise(32 * GB, inst, 'qwen2.5-coder:7b', ['NVIDIA GeForce RTX 4070'], 'win32', 8192);
+    ok(a32.installed.find((m) => m.name === 'qwen2.5-coder:7b')?.verdict === 'ok', '32 Go : un 7B est fluide');
+    ok(a32.suggested.find((c) => c.role === 'Programmation')?.name === 'qwen2.5-coder:14b', '32 Go : le meilleur modèle de code qui tient est proposé');
+    ok(a32.numCtx > a8.numCtx && advisor.CTX_STEPS.includes(a32.numCtx), 'contexte conseillé plus grand avec plus de mémoire, sur un palier connu');
+    ok(/NVIDIA/.test(a32.gpuNote), 'carte NVIDIA reconnue');
   }
 
   console.log('\n[MCP Desktop Commander]');

@@ -2,6 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { kron, fmtBytes, fmtDate, modelRole } from '../api';
 import { useStore } from '../App';
 import type { PullProgress, SystemStats } from '../../shared/types';
+import { advise, type Verdict } from '../../shared/advisor';
+
+const VERDICT: Record<Verdict, { label: string; cls: string; title: string }> = {
+  ok: { label: 'fluide', cls: 'ok', title: 'Tient à l’aise dans la mémoire avec le contexte actuel' },
+  tight: { label: 'limite', cls: 'warn', title: 'Tient tout juste : l’ordinateur risque de ralentir. Fermez d’autres applications ou réduisez le contexte.' },
+  'too-big': { label: 'trop gros', cls: 'err', title: 'Demande plus de mémoire que disponible : très lent, voire impossible à charger' },
+};
 
 // « needGo » : mémoire à prévoir pour faire tourner le modèle confortablement.
 const RECOMMENDED = [
@@ -13,7 +20,7 @@ const RECOMMENDED = [
 ];
 
 export function ModelsPage() {
-  const { models, refreshModels, ollama, model, setModel, toast } = useStore();
+  const { models, refreshModels, ollama, model, setModel, toast, settings, saveSettings } = useStore();
   const [sys, setSys] = useState<SystemStats | null>(null);
   useEffect(() => { kron.system.stats().then(setSys).catch(() => {}); }, []);
   const ramGo = sys ? Math.round(sys.mem.total / 1e9) : 0;
@@ -50,6 +57,10 @@ export function ModelsPage() {
   }
 
   const installed = new Set(models.map((m) => m.name));
+  const [platform, setPlatform] = useState('');
+  useEffect(() => { kron.app.info().then((i: any) => setPlatform(i.platform)).catch(() => {}); }, []);
+  const advice = sys && settings ? advise(sys.mem.total, models, model, sys.gpu.map((g) => g.name), platform, settings.numCtx) : null;
+  const verdictOf = (name: string) => advice?.installed.find((x) => x.name === name)?.verdict;
 
   return (
     <div className="page">
@@ -81,7 +92,8 @@ export function ModelsPage() {
                   <td>{modelRole(m.name) || <span className="muted">—</span>}</td>
                   <td>{fmtBytes(m.size)}</td>
                   <td className="small muted">{[m.parameterSize, m.quantization, m.family].filter(Boolean).join(' · ')}<br />modifié {fmtDate(m.modifiedAt)}</td>
-                  <td>{m.loaded ? <span className="tag ok">chargé</span> : <span className="tag">installé · non chargé</span>}</td>
+                  <td>{m.loaded ? <span className="tag ok">chargé</span> : <span className="tag">installé · non chargé</span>}
+                    {verdictOf(m.name) && <span className={`tag ${VERDICT[verdictOf(m.name)!].cls}`} style={{ marginLeft: 4 }} title={VERDICT[verdictOf(m.name)!].title}>{VERDICT[verdictOf(m.name)!].label}</span>}</td>
                   <td>{m.capabilities?.includes('tools') ? <span className="tag ok" title="Tool calling natif d’Ollama">natif</span> : <span className="tag warn" title="Kron utilise un protocole texte de secours">texte</span>}{m.capabilities?.includes('thinking') && <span className="tag info" style={{ marginLeft: 4 }}>réflexion</span>}</td>
                   <td>
                     <div className="row" style={{ justifyContent: 'flex-end' }}>
@@ -96,6 +108,37 @@ export function ModelsPage() {
           </table>
         )}
       </div>
+
+      {advice && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <h3>Conseiller</h3>
+          <p className="small muted" style={{ marginTop: 0 }}>
+            {ramGo} Go de mémoire, dont environ {fmtBytes(advice.usable)} utilisables par un modèle (le reste est laissé au système). {advice.gpuNote}
+          </p>
+          <div className="row wrap" style={{ marginBottom: 10 }}>
+            <span>Contexte conseillé{model ? <> pour <span className="mono">{model}</span></> : ''} : <b>{advice.numCtx.toLocaleString('fr-FR')} tokens</b></span>
+            {settings && settings.numCtx !== advice.numCtx
+              ? <button className="btn sm" onClick={async () => { await saveSettings({ numCtx: advice.numCtx }); toast(`Contexte réglé sur ${advice.numCtx} tokens.`); }} title={`Actuellement ${settings.numCtx}. Un contexte plus grand permet des conversations et fichiers plus longs, mais prend plus de mémoire.`}>Appliquer (actuellement {settings.numCtx})</button>
+              : <span className="tag ok">déjà appliqué</span>}
+          </div>
+          {advice.suggested.length > 0 ? (
+            <table className="table">
+              <thead><tr><th>Usage</th><th>Modèle le plus capable qui tient à l’aise</th><th>Mémoire estimée</th><th /></tr></thead>
+              <tbody>
+                {advice.suggested.map((c) => (
+                  <tr key={c.name}>
+                    <td>{c.role}</td>
+                    <td className="mono">{c.name}</td>
+                    <td>{fmtBytes(c.need)}</td>
+                    <td style={{ textAlign: 'right' }}>{installed.has(c.name) ? <span className="tag ok">installé</span> : pulls[c.name] ? null : <button className="btn sm" disabled={!ollama.connected} onClick={() => pull(c.name)}>Télécharger</button>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : <div className="small muted">Mémoire trop juste pour les modèles proposés : essayez un modèle de 1 à 2 milliards de paramètres (ex. qwen2.5:1.5b).</div>}
+          <p className="small muted" style={{ marginBottom: 0 }}>Estimations à partir de la taille du modèle et du contexte, pas des mesures. La colonne « État » du tableau des modèles installés indique aussi s’ils tiennent.</p>
+        </div>
+      )}
 
       <div className="grid g2">
         <div className="card">
