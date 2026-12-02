@@ -35,16 +35,18 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 
 | Section | Ce que ça fait |
 |---|---|
-| **Chat** | Conversation en streaming, 4 modes (**Rapide**, **Assistant**, **Code**, **Raisonnement**), pièces jointes, rendu Markdown, bouton Arrêter, historique. **Clic droit sur un passage sélectionné** pour y répondre précisément, **skills `/`** (`/caveman`…) et **rtk** pour économiser des tokens. Voir [Répondre à un passage](#répondre-à-un-passage-sélectionné) et [Skills et rtk](#skills-et-rtk--économiser-des-tokens). |
+| **Chat** | Conversation en streaming, 4 modes (**Rapide**, **Assistant**, **Code**, **Raisonnement**), pièces jointes, rendu Markdown, bouton Arrêter, historique **avec recherche et export Markdown**, bouton **Annuler toute la tâche**. **Clic droit sur un passage sélectionné** pour y répondre précisément, **skills `/`** (`/caveman`…) et **rtk** pour économiser des tokens. Voir [Répondre à un passage](#répondre-à-un-passage-sélectionné) et [Skills et rtk](#skills-et-rtk--économiser-des-tokens). |
 | **Modèles** | Liste des modèles installés, téléchargement avec progression, suppression, chargement/déchargement de la mémoire. |
-| **Code** | Vous choisissez un dossier projet : l'IA l'explore, **propose un plan, attend votre accord**, puis modifie, build et teste. |
+| **Code** | Vous choisissez un dossier projet : l'IA l'explore, **propose un plan, attend votre accord**, puis modifie, build et teste. Bouton **Indexer** : l'IA retrouve seule le code utile par le sens de la demande. Voir [Recherche dans un projet](#recherche-dans-un-projet-par-le-sens). |
 | **Design** | Trois modes : **maquette web** (HTML/CSS), **écran mobile** (iPhone 390 × 844 ou Android 412 × 915, barre d'état, barre d'onglets et codes du système), **visuel SVG** (logos, icônes, bannières, affiches). Charte graphique imposée au modèle. L'aperçu rend à la taille d'un vrai écran : la page web en 1280 px réduite pour tenir, l'écran mobile dans un châssis de téléphone. Fenêtre séparée en taille réelle, historique des versions, vue code, retouche de l'existant, export `.html`, `.svg`, `.png`. |
 | **Reverse Engineering** | Analyse de pseudo-code Ghidra/IDA, C/C++ ou assembleur : explication, structures, vulnérabilités, rapport `.md`. |
 | **Fichiers** | Navigation en lecture seule dans vos dossiers autorisés, aperçu, « Joindre au chat ». |
 | **Outils MCP** | État des serveurs, liste des outils (activables un par un), **journal des actions avec annulation**. |
 | **Performances** | CPU, RAM, GPU en direct, modèle chargé (répartition CPU/GPU), bouton **Vérifier l'utilisation GPU** (lance un vrai `ollama ps`). |
 | **Connecteurs IA** | Ce qui tourne en local (Ollama) et les services en ligne que vous ajoutez : Anthropic, OpenAI, Mistral, Groq, OpenRouter, DeepSeek ou tout service compatible OpenAI. Clés chiffrées par le système. |
-| **Paramètres** | Mode d'accès, dossiers autorisés, choix du modèle par mode, skills et rtk, serveurs MCP supplémentaires (ex. Ghidra). |
+| **Paramètres** | Mode d'accès, dossiers autorisés, choix du modèle par mode, modèle d'embedding, raccourci de la question rapide, skills et rtk, serveurs MCP supplémentaires (ex. Ghidra). |
+
+**Question rapide** : `Ctrl+Maj+Espace` (`⌘⇧Espace` sur Mac) ouvre une petite fenêtre au-dessus de n'importe quelle application, avec le texte que vous venez de copier. Voir [Question rapide](#question-rapide).
 
 **Thème clair ou sombre** : le bouton ☀️ / 🌙 en haut à droite bascule toute l'application. Le choix est conservé d'une session à l'autre. Les blocs de code restent sur fond sombre dans les deux thèmes, leur coloration syntaxique étant faite pour ça.
 
@@ -169,6 +171,24 @@ Le bouton **Arrêter** rend la main immédiatement : si la page était déjà co
 ### Quand le modèle s'emballe
 
 Un petit modèle part parfois en boucle : une image encodée en base64 interminable, ou la même règle CSS répétée des centaines de fois. La consigne interdit désormais les images encodées, et Kron **arrête la création** dès qu'il détecte une répétition ou une réponse démesurée, en gardant ce qui est déjà écrit. Vous pouvez aussi cliquer sur **Arrêter** à tout moment.
+
+## Recherche dans un projet par le sens
+
+En mode **Code**, après avoir choisi le dossier du projet, cliquez sur **Indexer**. Kron découpe les fichiers texte du projet en passages et calcule pour chacun un vecteur avec un modèle d'embedding Ollama, sur votre machine. Ensuite :
+
+- chaque demande est accompagnée des 3 passages les plus proches, sans pièce jointe à ajouter ;
+- l'IA dispose de l'outil `search_project` pour chercher elle-même (« où est gérée la connexion ? ») ;
+- un nouveau clic sur le bouton met l'index à jour : seuls les fichiers modifiés sont recalculés.
+
+Il faut d'abord télécharger le modèle d'embedding dans **Modèles** : `nomic-embed-text` (~270 Mo) par défaut, modifiable dans **Paramètres**. Sont ignorés : `node_modules`, `dist`, `build`, les dossiers cachés (`.git`…), les fichiers binaires et ceux de plus de 256 Ko. L'index est rangé dans le dossier de données de Kron, jamais dans votre projet.
+
+## Question rapide
+
+Le raccourci global (`Ctrl+Maj+Espace` par défaut) ouvre une petite fenêtre au-dessus de l'application en cours. Si vous venez de copier du texte, Kron propose de le joindre : copiez un message d'erreur ou un paragraphe, appuyez sur le raccourci, puis demandez « explique » ou « traduis ». La réponse vient du modèle du mode Rapide. **Échap** ou un clic ailleurs referme la fenêtre ; **Ouvrir dans Kron** reprend la conversation dans la fenêtre principale. Le raccourci se change dans **Paramètres → Question rapide** (vide = désactivé).
+
+## Annuler toute une tâche
+
+Sous chaque réponse de l'agent qui a modifié des fichiers, le bouton **Annuler toute la tâche** défait d'un coup ses créations, modifications et déplacements, de la plus récente à la plus ancienne : un fichier modifié trois fois revient à son état d'avant la tâche. Deux limites : les commandes lancées (PowerShell, zsh) ne peuvent pas être annulées, et les suppressions sont à restaurer depuis la Corbeille. Le bilan affiché les liste.
 
 ## Répondre à un passage sélectionné
 
