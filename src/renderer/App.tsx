@@ -222,21 +222,13 @@ function TopBar({ section }: { section: Section }) {
     <header className="topbar">
       <h1>{title}</h1>
       <div className="seg theme-seg" role="group" aria-label="Thème de l’interface">
-        <button type="button" className={theme === 'light' ? 'on' : ''} aria-pressed={theme === 'light'} title="Thème clair" onClick={() => setTheme('light')}>
-          <Icon name="sun" size={15} />
-          Clair
+        <button type="button" className={theme === 'light' ? 'on' : ''} aria-pressed={theme === 'light'} title="Thème clair" aria-label="Thème clair" onClick={() => setTheme('light')}>
+          <Icon name="sun" size={16} />
         </button>
-        <button type="button" className={theme === 'dark' ? 'on' : ''} aria-pressed={theme === 'dark'} title="Thème sombre" onClick={() => setTheme('dark')}>
-          <Icon name="moon" size={15} />
-          Sombre
+        <button type="button" className={theme === 'dark' ? 'on' : ''} aria-pressed={theme === 'dark'} title="Thème sombre" aria-label="Thème sombre" onClick={() => setTheme('dark')}>
+          <Icon name="moon" size={16} />
         </button>
       </div>
-      {settings && (
-        <div className="seg" title="Mode d’accès de l’IA à vos fichiers">
-          <button className={settings.accessMode === 'readonly' ? 'on ro' : ''} onClick={() => saveSettings({ accessMode: 'readonly' })}><Icon name="lock" size={14} /> Lecture seule</button>
-          <button className={settings.accessMode === 'modify' ? 'on rw' : ''} onClick={() => saveSettings({ accessMode: 'modify' })}><Icon name="edit" size={14} /> Modification</button>
-        </div>
-      )}
       <div className="row" style={{ minWidth: 0, flexShrink: 1 }}>
         <span className={`dot ${ollama.connected ? 'ok' : 'err'}`} title={ollama.connected ? 'Ollama connecté' : ollama.error} />
         {settings?.autoModel && <span className="tag info" title="Kron choisit le modèle selon le mode (Paramètres → Modèle par mode). Vous pouvez quand même en choisir un autre ici.">auto</span>}

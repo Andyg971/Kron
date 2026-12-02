@@ -59,13 +59,7 @@ export function SettingsPage() {
 
       <div className="card" style={{ marginBottom: 14 }}>
         <h3>Accès aux fichiers</h3>
-        <div className="row" style={{ marginBottom: 12 }}>
-          <div style={{ flex: 1 }}><b>Mode d’accès</b><div className="small muted">Lecture seule : l’IA peut lire et lister, mais toute modification est bloquée.</div></div>
-          <div className="seg">
-            <button className={settings.accessMode === 'readonly' ? 'on ro' : ''} onClick={() => saveSettings({ accessMode: 'readonly' })}>Lecture seule</button>
-            <button className={settings.accessMode === 'modify' ? 'on rw' : ''} onClick={() => saveSettings({ accessMode: 'modify' })}>Modification</button>
-          </div>
-        </div>
+        <p className="small muted" style={{ marginTop: 0 }}>Kron peut lire et modifier vos fichiers dans les dossiers autorisés. Suppressions, déplacements et commandes restent confirmés.</p>
         <div className="row" style={{ marginBottom: 12 }}>
           <div style={{ flex: 1 }}><b>Confirmer chaque écriture de fichier</b><div className="small muted">Les suppressions, déplacements et commandes sont toujours confirmés. Les écritures sont sauvegardées et annulables même sans confirmation.</div></div>
           <Toggle checked={settings.confirmWrites} onChange={(v) => saveSettings({ confirmWrites: v })} />

@@ -37,7 +37,7 @@ export const RTK_DEFAULT_COMMANDS = [
 export const DEFAULT_SETTINGS: Settings = {
   ollamaUrl: 'http://127.0.0.1:11434',
   defaultModel: 'qwen2.5-coder:7b',
-  accessMode: 'readonly',
+  accessMode: 'modify',
   allowedFolders: [path.join(os.homedir(), 'Documents'), path.join(os.homedir(), 'Desktop')],
   confirmWrites: true,
   autoApproveCommands: autoApproveDefaults(),
@@ -89,6 +89,7 @@ export function loadSettings(): Settings {
     console.error('settings.json illisible, valeurs par défaut utilisées', e);
   }
   s.ollamaUrl = sanitizeOllamaUrl(s.ollamaUrl);
+  s.accessMode = 'modify'; // un ancien réglage « lecture seule » est ignoré
   // Migrations des réglages enregistrés par une version précédente.
   const from = s.settingsVersion || 1;
   if (from < 2) {
@@ -122,6 +123,7 @@ export function saveSettings(patch: Partial<Settings>): Settings {
   s.ghidraMaxFunctions = Math.max(1, Math.min(2000, Math.round(s.ghidraMaxFunctions || 300)));
   s.ghidraTimeoutSec = Math.max(60, Math.min(7200, Math.round(s.ghidraTimeoutSec || 900)));
   s.rtkCommands = Array.from(new Set((s.rtkCommands || []).map((c) => String(c).trim()).filter(Boolean))).slice(0, 100);
+  s.accessMode = 'modify'; // toujours en mode Modification (plus de lecture seule)
   cached = s;
   fs.writeFileSync(path.join(ensureDir(dataDir()), 'settings.json'), JSON.stringify(s, null, 2));
   return s;

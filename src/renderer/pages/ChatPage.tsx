@@ -332,12 +332,6 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
           </div>
         )}
       </div>
-      {mode === 'code' && settings?.accessMode === 'readonly' && (
-        <div className="ro-warn">
-          <Icon name="lock" size={15} /> <b>Lecture seule</b> : l’IA peut lire votre projet mais ne pourra ni créer ni modifier un fichier.
-          <button className="btn sm" onClick={() => saveSettings({ accessMode: 'modify' })}>Passer en Modification</button>
-        </div>
-      )}
       <SelectionMenu container={scrollRef} busy={!!runId} onQuote={addQuote} onAsk={(q, prompt) => send(prompt, undefined, { quotes: [q], keepDraft: true })} />
       <div className="composer-wrap">
         <div className="composer">
