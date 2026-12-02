@@ -20,6 +20,7 @@ const api = {
   confirm: { respond: invoke('confirm:respond'), onRequest: on('confirm:request'), onCancel: on('confirm:cancel') },
   conv: { list: invoke('conv:list'), get: invoke('conv:get'), delete: invoke('conv:delete'), rename: invoke('conv:rename'), search: invoke('conv:search'), export: invoke('conv:export') },
   skills: { list: invoke('skills:list'), save: invoke('skills:save'), remove: invoke('skills:delete'), openFolder: invoke('skills:open-folder') },
+  tasks: { list: invoke('tasks:list'), save: invoke('tasks:save'), remove: invoke('tasks:delete'), run: invoke('tasks:run'), onChanged: on('tasks:changed') },
   whisper: { status: invoke('whisper:status'), transcribe: invoke('whisper:transcribe'), openFolder: invoke('whisper:open-folder') },
   compare: { run: invoke('compare:run'), cancel: invoke('compare:cancel'), onEvent: on('compare:event') },
   prompts: { list: invoke('prompts:list'), save: invoke('prompts:save'), remove: invoke('prompts:delete') },

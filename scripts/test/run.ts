@@ -30,6 +30,7 @@ import { fillTemplate, templateVars } from '../../src/shared/templates';
 import * as advisor from '../../src/shared/advisor';
 import * as compare from '../../src/main/compare';
 import * as whisper from '../../src/main/whisper';
+import * as scheduler from '../../src/main/scheduler';
 import { encodeWav } from '../../src/shared/wav';
 import { parseSlash, nextLevel, slashSuggestions } from '../../src/renderer/skillsUtil';
 import { cleanError } from '../../src/renderer/errors';
@@ -172,6 +173,41 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
     saveSettings({ whisperPath: '', whisperLanguage: 'xx-invalide' });
     ok(loadSettings().whisperLanguage === 'fr', 'langue invalide : français par défaut');
     fs.rmSync(path.join(st.modelsFolder, 'ggml-test.bin'));
+  }
+
+  console.log('\n[Tâches planifiées]');
+  {
+    const at = (s: string) => new Date(s);
+    const t: any = { id: 'x', name: 'n', prompt: 'p', mode: 'fast', time: '09:00', days: [1, 2, 3, 4, 5], enabled: true };
+    // 2026-12-07 est un lundi.
+    ok(!scheduler.isDue(t, at('2026-12-07T08:59:00')), 'pas avant l’heure');
+    ok(scheduler.isDue(t, at('2026-12-07T09:00:30')), 'due à l’heure prévue');
+    ok(scheduler.isDue(t, at('2026-12-07T15:00:00')), 'tâche manquée (Kron fermé) : rattrapée plus tard dans la journée');
+    ok(!scheduler.isDue({ ...t, lastRun: at('2026-12-07T09:01:00').getTime() }, at('2026-12-07T15:00:00')), 'déjà faite aujourd’hui : pas relancée');
+    ok(scheduler.isDue({ ...t, lastRun: at('2026-12-04T09:01:00').getTime() }, at('2026-12-07T09:05:00')), 'faite vendredi : relancée lundi');
+    ok(!scheduler.isDue(t, at('2026-12-06T10:00:00')), 'dimanche hors des jours choisis : rien');
+    ok(!scheduler.isDue({ ...t, enabled: false }, at('2026-12-07T10:00:00')), 'tâche en pause : rien');
+    let err = '';
+    try { scheduler.saveTask({ name: 'a', prompt: 'b', time: '25:00', days: [1] }); } catch (e: any) { err = e.message; }
+    ok(/Heure invalide/.test(err), 'heure invalide refusée');
+    err = '';
+    try { scheduler.saveTask({ name: 'a', prompt: 'b', time: '08:00', days: [9] }); } catch (e: any) { err = e.message; }
+    ok(/au moins un jour/.test(err), 'jours invalides refusés');
+    const list = scheduler.saveTask({ name: 'Bilan', prompt: 'Dis bonjour', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], mode: 'fast' });
+    const task = list.find((x) => x.name === 'Bilan')!;
+    ok(task && task.enabled && task.lastRun && !scheduler.isDue(task, new Date()), 'nouvelle tâche : attend le prochain créneau, pas de lancement immédiat');
+    const runs: any[] = [];
+    let changes = 0;
+    scheduler.start(async (x) => { runs.push(x.id); return { conversationId: 'c_task' }; }, () => changes++);
+    scheduler.stop();
+    const done = await scheduler.runTask(task.id);
+    ok(runs.includes(task.id) && done?.lastConversationId === 'c_task' && !done.running && changes >= 2, 'lancement à la demande : résultat noté');
+    ok((await scheduler.runDue(new Date())).length === 0, 'déjà faite : runDue ne la relance pas');
+    scheduler.saveTask({ ...task, time: '00:00' });
+    scheduler.start(async () => { throw new Error('Ollama hors ligne'); });
+    scheduler.stop();
+    ok((await scheduler.runTask(task.id))?.lastError === 'Ollama hors ligne', 'échec : l’erreur est notée sur la tâche');
+    ok(scheduler.deleteTask(task.id).every((x) => x.id !== task.id), 'suppression d’une tâche');
   }
 
   console.log('\n[Conseiller de modèle]');

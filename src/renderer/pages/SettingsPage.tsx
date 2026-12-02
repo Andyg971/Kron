@@ -1,5 +1,6 @@
 import { GhidraSetup } from '../components/GhidraSetup';
 import { SkillsSettings } from '../components/SkillsSettings';
+import { TasksSettings } from '../components/TasksSettings';
 import React, { useEffect, useState } from 'react';
 import { kron } from '../api';
 import { useStore } from '../App';
@@ -153,6 +154,8 @@ export function SettingsPage() {
             : shortcut?.active ? <span className="small muted">Actif : {shortcut.active}</span> : null}
         </label>
       </div>
+
+      <TasksSettings />
 
       <div className="card" style={{ marginBottom: 14 }}>
         <h3>Dictée vocale (Whisper)</h3>

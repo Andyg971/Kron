@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell, Menu } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, Menu, Notification } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as ollama from './ollama';
@@ -20,12 +20,13 @@ import * as quick from './quick';
 import * as prompts from './prompts';
 import * as compare from './compare';
 import * as whisper from './whisper';
+import * as scheduler from './scheduler';
 import { isInsideAllowed } from './security';
 import { readJournal, undo, undoRun, housekeeping } from './journal';
 import * as winState from './window-state';
-import { loadSettings, saveSettings, listConversations, getConversation, deleteConversation, saveConversation, searchConversations } from './store';
+import { loadSettings, saveSettings, listConversations, getConversation, deleteConversation, saveConversation, searchConversations, uid } from './store';
 import { conversationToMarkdown, exportFileName } from '../shared/convExport';
-import type { ConfirmRequest, Settings } from '../shared/types';
+import type { ConfirmRequest, Conversation, ScheduledTask, Settings } from '../shared/types';
 // Le nom affiché passe à « Kron » ; le dossier de données reste « KronAi » pour ne perdre ni conversations ni réglages.
 app.setPath('userData', path.join(app.getPath('appData'), 'KronAi'));
 
@@ -149,6 +150,39 @@ function createWindow() {
   else win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 
+/** Montre la fenêtre principale sur une conversation (notification, question rapide). */
+function showConversation(id: string) {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  send('nav:conversation', id);
+}
+
+/** Exécute une tâche planifiée comme une demande normale ; le résultat rejoint l'historique. */
+async function execTask(t: ScheduledTask): Promise<{ conversationId?: string; error?: string }> {
+  const s = loadSettings();
+  const names = (await ollama.listModels().catch(() => [])).map((m) => m.name);
+  const model = [s.modeModels[t.mode], s.defaultModel, names[0]].find((m) => m && names.includes(m));
+  if (!model) return { error: 'Ollama est hors ligne ou aucun modèle n’est installé.' };
+  let conv: Conversation | undefined;
+  await agent.run({ runId: uid('task_'), text: t.prompt, model, mode: t.mode }, (ev) => {
+    if (ev.type === 'done') conv = ev.conversation;
+    send('agent:event', ev);
+  }, confirm);
+  if (!conv) return { error: 'La tâche n’a pas abouti.' };
+  conv.title = `⏰ ${t.name}`;
+  saveConversation(conv);
+  const error = conv.messages.at(-1)?.error;
+  if (Notification.isSupported()) {
+    const n = new Notification({ title: error ? `Tâche « ${t.name} » : erreur` : `Tâche « ${t.name} » terminée`, body: (error || conv.messages.at(-1)?.content || '').slice(0, 180) });
+    const id = conv.id;
+    n.on('click', () => showConversation(id));
+    n.show();
+  }
+  return { conversationId: conv.id, error };
+}
+
 function h(channel: string, fn: (...args: any[]) => any) {
   ipcMain.handle(channel, async (_e, ...args) => fn(...args));
 }
@@ -178,11 +212,7 @@ function registerIpc() {
   h('quick:shortcut-status', () => quick.shortcutStatus());
   h('quick:open-in-app', (id: string) => {
     quick.hide();
-    if (!win || win.isDestroyed()) return;
-    if (win.isMinimized()) win.restore();
-    win.show();
-    win.focus();
-    send('nav:conversation', String(id ?? ''));
+    showConversation(String(id ?? ''));
   });
 
   // Ollama
@@ -253,6 +283,12 @@ function registerIpc() {
   h('whisper:status', () => whisper.status());
   h('whisper:transcribe', (wav: Uint8Array) => whisper.transcribe(wav));
   h('whisper:open-folder', () => shell.openPath(whisper.modelsFolder()));
+
+  // Tâches planifiées
+  h('tasks:list', () => scheduler.listTasks());
+  h('tasks:save', (t: any) => scheduler.saveTask(t ?? {}));
+  h('tasks:delete', (id: string) => scheduler.deleteTask(String(id ?? '')));
+  h('tasks:run', (id: string) => { void scheduler.runTask(String(id ?? '')); return true; });
 
   h('prompts:list', () => prompts.listPrompts());
   h('prompts:save', (p: any) => prompts.savePrompt(p ?? {}));
@@ -422,6 +458,7 @@ else {
     semantic.setProgressListener((e) => send('index:event', e));
     quick.register(loadSettings().quickShortcut);
     createWindow();
+    scheduler.start(execTask, () => send('tasks:changed', null));
     mcp.startAll();
     // Détection de Ghidra en arrière-plan : décide si ses outils sont proposés à l'IA.
     ghidra.detect().then((g) => { if (g.found) send('mcp:changed', null); }).catch(() => {});

@@ -261,6 +261,26 @@ export interface SearchHit {
   text: string;
 }
 
+// ---------- Tâches planifiées ----------
+
+export interface ScheduledTask {
+  id: string;
+  name: string;
+  /** demande envoyée à l'IA */
+  prompt: string;
+  /** « fast » : réponse seule ; « chat » : agent avec accès aux fichiers */
+  mode: 'fast' | 'chat';
+  /** heure locale HH:MM */
+  time: string;
+  /** jours de la semaine, 0 = dimanche */
+  days: number[];
+  enabled: boolean;
+  lastRun?: number;
+  lastConversationId?: string;
+  lastError?: string;
+  running?: boolean;
+}
+
 // ---------- Comparaison de modèles ----------
 
 export interface CompareStats {

@@ -357,3 +357,7 @@ label.field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px
 /* Comparaison de modèles */
 .compare-col { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; max-height: 520px; overflow-y: auto; }
 .composer-bar { flex-wrap: wrap; }
+
+/* Tâches planifiées */
+.task-edit { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+.task-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
