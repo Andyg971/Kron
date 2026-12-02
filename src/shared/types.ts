@@ -242,6 +242,23 @@ export interface SearchHit {
   text: string;
 }
 
+// ---------- Comparaison de modèles ----------
+
+export interface CompareStats {
+  totalMs: number;
+  /** délai avant le premier mot (inclut le chargement du modèle) */
+  firstTokenMs?: number;
+  evalCount?: number;
+  tokensPerSec?: number;
+}
+
+export type CompareEvent =
+  | { type: 'start'; id: string; index: number; model: string }
+  | { type: 'token'; id: string; index: number; content: string }
+  | { type: 'done'; id: string; index: number; stats: CompareStats }
+  | { type: 'error'; id: string; index: number; error: string }
+  | { type: 'end'; id: string };
+
 /** Modèle de demande réutilisable ; le texte peut contenir des variables {nom}. */
 export interface PromptTemplate { id: string; title: string; text: string }
 

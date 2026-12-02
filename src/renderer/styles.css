@@ -353,3 +353,6 @@ label.field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px
 .prompt-item .x:hover { color: var(--err-text); }
 .prompt-var { display: flex; align-items: center; gap: 10px; padding: 4px 9px; font-size: 13px; }
 .prompt-var span { min-width: 110px; color: var(--text-2); }
+
+/* Comparaison de modèles */
+.compare-col { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; max-height: 520px; overflow-y: auto; }

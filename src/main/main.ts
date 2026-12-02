@@ -18,6 +18,7 @@ import * as fsx from './fsx';
 import * as semantic from './semantic';
 import * as quick from './quick';
 import * as prompts from './prompts';
+import * as compare from './compare';
 import { isInsideAllowed } from './security';
 import { readJournal, undo, undoRun, housekeeping } from './journal';
 import * as winState from './window-state';
@@ -50,6 +51,7 @@ function confirm(req: ConfirmRequest, signal: AbortSignal): Promise<boolean> {
 
 let designRun: AbortController | null = null;
 let indexRun: AbortController | null = null;
+let compareRun: AbortController | null = null;
 let previewWin: BrowserWindow | null = null;
 
 /**
@@ -231,6 +233,20 @@ function registerIpc() {
   h('skills:save', (name: string, description: string, body: string) => skills.saveCustomSkill(name, description, body));
   h('skills:delete', (name: string) => skills.deleteCustomSkill(name));
   h('skills:open-folder', () => shell.openPath(skills.skillsFolder()));
+  // Comparaison de modèles : les événements reviennent à la fenêtre qui l'a lancée.
+  ipcMain.handle('compare:run', (e, id: string, models: string[], prompt: string) => {
+    const target = e.sender;
+    compareRun?.abort();
+    const ctrl = new AbortController();
+    compareRun = ctrl;
+    const emit = (ev: any) => { if (!quitting && !target.isDestroyed()) target.send('compare:event', ev); };
+    compare.compare(String(id), Array.isArray(models) ? models : [], String(prompt ?? ''), emit, ctrl.signal)
+      .catch((err: any) => { emit({ type: 'error', id, index: -1, error: String(err?.message || err) }); emit({ type: 'end', id }); })
+      .finally(() => { if (compareRun === ctrl) compareRun = null; });
+    return true;
+  });
+  h('compare:cancel', () => { compareRun?.abort(); compareRun = null; });
+
   h('prompts:list', () => prompts.listPrompts());
   h('prompts:save', (p: any) => prompts.savePrompt(p ?? {}));
   h('prompts:delete', (id: string) => prompts.deletePrompt(String(id ?? '')));

@@ -28,6 +28,7 @@ import * as quick from '../../src/main/quick';
 import * as prompts from '../../src/main/prompts';
 import { fillTemplate, templateVars } from '../../src/shared/templates';
 import * as advisor from '../../src/shared/advisor';
+import * as compare from '../../src/main/compare';
 import { parseSlash, nextLevel, slashSuggestions } from '../../src/renderer/skillsUtil';
 import { cleanError } from '../../src/renderer/errors';
 
@@ -102,6 +103,24 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
     try { prompts.savePrompt({ title: '', text: 'x' }); } catch (e: any) { err = e.message; }
     ok(/nom/.test(err), 'modèle sans nom refusé');
     ok(!prompts.deletePrompt(mine!.id).some((p) => p.id === mine!.id) && prompts.listPrompts().length === n, 'suppression d’un modèle');
+  }
+
+  console.log('\n[Comparer deux modèles]');
+  {
+    fake.state.script = [{ content: 'Réponse A' }, { content: 'Réponse B' }];
+    const ev: any[] = [];
+    await compare.compare('cmp1', ['qwen2.5:3b', 'qwen2.5-coder:7b'], 'Bonjour', (e) => ev.push(e), new AbortController().signal);
+    const text = (i: number) => ev.filter((e) => e.type === 'token' && e.index === i).map((e) => e.content).join('');
+    ok(text(0) === 'Réponse A' && text(1) === 'Réponse B', 'chaque modèle répond à son tour');
+    const st = ev.filter((e) => e.type === 'done').map((e) => e.stats);
+    ok(st.length === 2 && st.every((s) => s.evalCount === 42 && s.tokensPerSec === 21 && s.totalMs >= 0 && s.firstTokenMs !== undefined), 'temps, tokens et vitesse mesurés pour chaque modèle');
+    ok(ev.findIndex((e) => e.type === 'start' && e.index === 1) > ev.findIndex((e) => e.type === 'done' && e.index === 0) && ev.at(-1).type === 'end', 'le second modèle démarre après la fin du premier');
+    const ev2: any[] = [];
+    await compare.compare('cmp2', ['qwen2.5:3b', 'absent:1b'], 'Bonjour', (e) => ev2.push(e), new AbortController().signal);
+    ok(ev2.some((e) => e.type === 'error' && e.index === 1) && ev2.some((e) => e.type === 'done' && e.index === 0), 'modèle absent : erreur sur sa colonne seulement');
+    let err = '';
+    try { await compare.compare('cmp3', ['qwen2.5:3b', 'qwen2.5:3b'], 'x', () => {}, new AbortController().signal); } catch (e: any) { err = e.message; }
+    ok(/deux modèles différents/.test(err), 'deux fois le même modèle : refusé');
   }
 
   console.log('\n[Conseiller de modèle]');

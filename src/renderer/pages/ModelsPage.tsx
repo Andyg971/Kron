@@ -3,6 +3,7 @@ import { kron, fmtBytes, fmtDate, modelRole } from '../api';
 import { useStore } from '../App';
 import type { PullProgress, SystemStats } from '../../shared/types';
 import { advise, type Verdict } from '../../shared/advisor';
+import { ModelCompare } from '../components/ModelCompare';
 
 const VERDICT: Record<Verdict, { label: string; cls: string; title: string }> = {
   ok: { label: 'fluide', cls: 'ok', title: 'Tient à l’aise dans la mémoire avec le contexte actuel' },
@@ -139,6 +140,8 @@ export function ModelsPage() {
           <p className="small muted" style={{ marginBottom: 0 }}>Estimations à partir de la taille du modèle et du contexte, pas des mesures. La colonne « État » du tableau des modèles installés indique aussi s’ils tiennent.</p>
         </div>
       )}
+
+      <ModelCompare />
 
       <div className="grid g2">
         <div className="card">
