@@ -187,6 +187,7 @@ export function SettingsPage() {
             <div style={{ flex: 1 }}>
               <b>{s.name}</b> <span className="tag">{s.kind === 'bundled-desktop-commander' ? 'intégré' : 'personnalisé'}</span>
               <div className="small muted mono">{s.kind === 'bundled-desktop-commander' ? '@wonderwhy-er/desktop-commander (inclus dans Kron, télémétrie coupée)' : `${s.command} ${(s.args || []).join(' ')}`}</div>
+              {s.kind === 'bundled-desktop-commander' && <div className="small muted">Donne à l’agent l’accès à ton ordinateur : lire et modifier des fichiers, lancer des commandes dans le terminal.</div>}
             </div>
             {s.kind === 'custom' && <button className="btn sm ghost" onClick={() => saveSettings({ mcpServers: settings.mcpServers.filter((x) => x.id !== s.id) })}>Retirer</button>}
           </div>
