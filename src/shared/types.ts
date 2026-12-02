@@ -48,6 +48,20 @@ export interface Settings {
   quickShortcut: string;
   /** modèle Ollama de vision qui lit les images jointes quand le modèle du chat ne sait pas le faire */
   visionModel: string;
+  /** programme whisper.cpp (vide = « whisper-cli » trouvé dans le PATH) */
+  whisperPath: string;
+  /** modèle ggml de Whisper (vide = premier .bin du dossier des modèles de Kron) */
+  whisperModel: string;
+  /** langue parlée : code ISO (fr, en…) ou « auto » */
+  whisperLanguage: string;
+}
+
+export interface WhisperStatus {
+  found: boolean;
+  binary?: string;
+  model?: string;
+  modelsFolder: string;
+  error?: string;
 }
 
 export type ModelRole = keyof Settings['modeModels'];

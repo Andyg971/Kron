@@ -8,6 +8,7 @@ import { cleanError } from '../errors';
 import { pickModel } from '../modelPick';
 import { SelectionMenu } from '../components/SelectionMenu';
 import { PromptTemplates } from '../components/PromptTemplates';
+import { MicButton } from '../components/MicButton';
 import { nextLevel, parseSlash, slashSuggestions } from '../skillsUtil';
 
 interface Props {
@@ -521,6 +522,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
           )}
           <div className="composer-bar">
             <button className="btn ghost sm" onClick={attach} title="Joindre des fichiers texte ou des captures d’écran (PNG, JPEG). Vous pouvez aussi coller une capture avec Ctrl+V."><Icon name="clip" size={15} /> Joindre</button>
+            <MicButton toast={toast} disabled={preview} onText={(t) => { setInput((cur) => (cur.trim() ? `${cur.replace(/\s+$/, '')} ${t}` : t)); setTimeout(() => taRef.current?.focus(), 0); }} />
             <button className={`btn ghost sm ${showPrompts ? 'on' : ''}`} onClick={() => setShowPrompts(!showPrompts)} title="Modèles de demandes réutilisables, avec des {variables} à remplir"><Icon name="file" size={15} /> Modèles</button>
             <button className={`btn ghost sm`} onClick={() => setPreview(!preview)} title="Aperçu Markdown">{preview ? <><Icon name="edit" size={15} /> Éditer</> : <><Icon name="eye" size={15} /> Aperçu</>}</button>
             {mode === 'chat' ? (

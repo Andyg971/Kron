@@ -356,3 +356,4 @@ label.field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px
 
 /* Comparaison de modèles */
 .compare-col { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; max-height: 520px; overflow-y: auto; }
+.composer-bar { flex-wrap: wrap; }

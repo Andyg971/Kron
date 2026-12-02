@@ -29,6 +29,8 @@ import * as prompts from '../../src/main/prompts';
 import { fillTemplate, templateVars } from '../../src/shared/templates';
 import * as advisor from '../../src/shared/advisor';
 import * as compare from '../../src/main/compare';
+import * as whisper from '../../src/main/whisper';
+import { encodeWav } from '../../src/shared/wav';
 import { parseSlash, nextLevel, slashSuggestions } from '../../src/renderer/skillsUtil';
 import { cleanError } from '../../src/renderer/errors';
 
@@ -142,6 +144,34 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
     ok(u?.attachments?.some((a: any) => a.path === 'image' && a.chars > 0) && r.conv.messages.at(-1).content === 'Libérez de la place.', 'pièce jointe image notée comme lue, puis réponse');
     ok(!JSON.stringify(r.conv).includes(img[0].data), 'l’image elle-même n’est pas enregistrée dans l’historique');
     delete fake.state.extra;
+  }
+
+  console.log('\n[Dictée vocale]');
+  {
+    const wav = Buffer.from(encodeWav(new Float32Array([0, 1, -1, 0.5])));
+    ok(wav.toString('ascii', 0, 4) === 'RIFF' && wav.toString('ascii', 8, 12) === 'WAVE' && wav.readUInt32LE(24) === 16000 && wav.readUInt16LE(22) === 1 && wav.length === 44 + 8, 'WAV 16 kHz mono 16 bits : en-tête correct');
+    ok(wav.readInt16LE(46) === 32767 && wav.readInt16LE(48) === -32768, 'échantillons convertis en 16 bits');
+    ok(JSON.stringify(whisper.whisperArgs('m.bin', 'a.wav', 'fr')) === '["-m","m.bin","-f","a.wav","-l","fr","-nt","-np"]', 'arguments de whisper-cli');
+    ok(whisper.whisperArgs('m', 'a', 'fr; rm -rf').includes('auto'), 'langue invalide : détection automatique');
+    ok(whisper.cleanTranscript(' Bonjour Kron.\n[BLANK_AUDIO]\n (musique) liste mes fichiers \n') === 'Bonjour Kron. liste mes fichiers', 'transcription nettoyée');
+    saveSettings({ whisperPath: path.join(T, 'absent-whisper.exe') });
+    const st = whisper.status();
+    ok(!st.found && /introuvable/.test(st.error || '') && fs.existsSync(st.modelsFolder), 'programme absent : message clair, dossier des modèles créé');
+    let err = '';
+    try { await whisper.transcribe(new Uint8Array(wav)); } catch (e: any) { err = e.message; }
+    ok(/Dictée indisponible/.test(err), 'dictée refusée sans whisper.cpp');
+    fs.writeFileSync(path.join(st.modelsFolder, 'ggml-test.bin'), 'x');
+    saveSettings({ whisperPath: process.execPath });
+    ok(whisper.status().found && /ggml-test\.bin$/.test(whisper.status().model || ''), 'modèle trouvé seul dans le dossier des modèles');
+    err = '';
+    try { await whisper.transcribe(new Uint8Array([1, 2, 3])); } catch (e: any) { err = e.message; }
+    ok(/invalide/.test(err), 'audio qui n’est pas du WAV : refusé');
+    err = '';
+    try { await whisper.transcribe(new Uint8Array(wav)); } catch (e: any) { err = e.message; }
+    ok(/whisper\.cpp a échoué/.test(err) && !fs.readdirSync(require('node:os').tmpdir()).some((f: string) => f.startsWith('kron-dictee-')), 'échec du programme : message clair, fichier audio temporaire supprimé');
+    saveSettings({ whisperPath: '', whisperLanguage: 'xx-invalide' });
+    ok(loadSettings().whisperLanguage === 'fr', 'langue invalide : français par défaut');
+    fs.rmSync(path.join(st.modelsFolder, 'ggml-test.bin'));
   }
 
   console.log('\n[Conseiller de modèle]');

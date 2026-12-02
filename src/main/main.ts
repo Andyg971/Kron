@@ -19,6 +19,7 @@ import * as semantic from './semantic';
 import * as quick from './quick';
 import * as prompts from './prompts';
 import * as compare from './compare';
+import * as whisper from './whisper';
 import { isInsideAllowed } from './security';
 import { readJournal, undo, undoRun, housekeeping } from './journal';
 import * as winState from './window-state';
@@ -247,6 +248,11 @@ function registerIpc() {
     return true;
   });
   h('compare:cancel', () => { compareRun?.abort(); compareRun = null; });
+
+  // Dictée vocale (whisper.cpp local)
+  h('whisper:status', () => whisper.status());
+  h('whisper:transcribe', (wav: Uint8Array) => whisper.transcribe(wav));
+  h('whisper:open-folder', () => shell.openPath(whisper.modelsFolder()));
 
   h('prompts:list', () => prompts.listPrompts());
   h('prompts:save', (p: any) => prompts.savePrompt(p ?? {}));

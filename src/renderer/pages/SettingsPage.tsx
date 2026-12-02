@@ -3,7 +3,7 @@ import { SkillsSettings } from '../components/SkillsSettings';
 import React, { useEffect, useState } from 'react';
 import { kron } from '../api';
 import { useStore } from '../App';
-import type { GhidraStatus, McpServerConfig, ModelRole } from '../../shared/types';
+import type { GhidraStatus, McpServerConfig, ModelRole, WhisperStatus } from '../../shared/types';
 import { ROLE_LABEL } from '../modelPick';
 
 function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
@@ -25,6 +25,9 @@ export function SettingsPage() {
   useEffect(() => { kron.ghidra.status().then(setGh); }, []);
   const [shortcut, setShortcut] = useState<{ active: string; error?: string } | null>(null);
   useEffect(() => { kron.quick.shortcutStatus().then(setShortcut); }, []);
+  const [whisperSt, setWhisperSt] = useState<WhisperStatus | null>(null);
+  const refreshWhisper = () => kron.whisper.status().then(setWhisperSt).catch(() => {});
+  useEffect(() => { refreshWhisper(); }, []);
 
   async function detectGhidra(path?: string) {
     setGhBusy(true);
@@ -149,6 +152,38 @@ export function SettingsPage() {
           {shortcut?.error ? <span className="small" style={{ color: 'var(--err-text)' }}>{shortcut.error}</span>
             : shortcut?.active ? <span className="small muted">Actif : {shortcut.active}</span> : null}
         </label>
+      </div>
+
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3>Dictée vocale (Whisper)</h3>
+        <p className="small muted" style={{ marginTop: 0 }}>
+          Le bouton 🎤 Dicter du chat transcrit votre voix sur cet ordinateur avec whisper.cpp : rien n’est envoyé sur Internet.
+          Installez whisper.cpp ({info?.platform === 'darwin' ? <code className="mono">brew install whisper-cpp</code> : <>archive <code className="mono">whisper-bin-x64.zip</code> des versions publiées sur github.com/ggml-org/whisper.cpp, puis indiquez <code className="mono">whisper-cli.exe</code> ci-dessous</>}),
+          puis placez un modèle <code className="mono">ggml-base.bin</code> ou <code className="mono">ggml-small.bin</code> (huggingface.co/ggerganov/whisper.cpp) dans le dossier des modèles.
+        </p>
+        {whisperSt && (
+          <div className="row wrap" style={{ marginBottom: 10 }}>
+            {whisperSt.found ? <span className="tag ok">Prêt</span> : <span className="tag warn">{whisperSt.error}</span>}
+            {whisperSt.binary && <span className="pill mono small" title="Programme">{whisperSt.binary}</span>}
+            {whisperSt.model && <span className="pill mono small" title="Modèle">{whisperSt.model.split(/[\\/]/).pop()}</span>}
+            <div className="spacer" />
+            <button className="btn sm" onClick={() => kron.whisper.openFolder()}>Ouvrir le dossier des modèles</button>
+            <button className="btn sm ghost" onClick={refreshWhisper}>⟳ Vérifier</button>
+          </div>
+        )}
+        <div className="grid g2">
+          <label className="field">Programme whisper.cpp
+            <input className="input mono" defaultValue={settings.whisperPath} placeholder="vide = whisper-cli trouvé automatiquement" onBlur={async (e) => { await saveSettings({ whisperPath: e.target.value }); refreshWhisper(); }} />
+          </label>
+          <label className="field">Fichier du modèle
+            <input className="input mono" defaultValue={settings.whisperModel} placeholder="vide = premier .bin du dossier des modèles" onBlur={async (e) => { await saveSettings({ whisperModel: e.target.value }); refreshWhisper(); }} />
+          </label>
+          <label className="field">Langue parlée
+            <select className="select" value={settings.whisperLanguage} onChange={(e) => saveSettings({ whisperLanguage: e.target.value })}>
+              {[['fr', 'Français'], ['en', 'Anglais'], ['es', 'Espagnol'], ['de', 'Allemand'], ['it', 'Italien'], ['auto', 'Détection automatique']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </label>
+        </div>
       </div>
 
       <div className="card" style={{ marginBottom: 14 }}>

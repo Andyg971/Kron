@@ -62,6 +62,9 @@ export const DEFAULT_SETTINGS: Settings = {
   embedModel: 'nomic-embed-text',
   quickShortcut: 'CommandOrControl+Shift+Space',
   visionModel: 'qwen2.5vl:3b',
+  whisperPath: '',
+  whisperModel: '',
+  whisperLanguage: 'fr',
 };
 
 /** N'accepte qu'une URL Ollama locale : les fichiers ne doivent jamais partir vers un service externe. */
@@ -129,6 +132,9 @@ export function saveSettings(patch: Partial<Settings>): Settings {
   s.embedModel = String(s.embedModel || '').trim() || DEFAULT_SETTINGS.embedModel;
   s.quickShortcut = String(s.quickShortcut ?? '').trim().slice(0, 60);
   s.visionModel = String(s.visionModel || '').trim() || DEFAULT_SETTINGS.visionModel;
+  s.whisperPath = String(s.whisperPath ?? '').trim();
+  s.whisperModel = String(s.whisperModel ?? '').trim();
+  s.whisperLanguage = /^([a-z]{2,3}|auto)$/.test(String(s.whisperLanguage ?? '').trim()) ? String(s.whisperLanguage).trim() : DEFAULT_SETTINGS.whisperLanguage;
   s.accessMode = 'modify'; // toujours en mode Modification (plus de lecture seule)
   cached = s;
   fs.writeFileSync(path.join(ensureDir(dataDir()), 'settings.json'), JSON.stringify(s, null, 2));
