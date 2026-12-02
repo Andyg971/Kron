@@ -35,16 +35,16 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 
 | Section | Ce que ça fait |
 |---|---|
-| **Chat** | Conversation en streaming, 4 modes (**Rapide**, **Assistant**, **Code**, **Raisonnement**), pièces jointes, rendu Markdown, bouton Arrêter, historique **avec recherche et export Markdown**, bouton **Annuler toute la tâche**. **Clic droit sur un passage sélectionné** pour y répondre précisément, **skills `/`** (`/caveman`…) et **rtk** pour économiser des tokens. Voir [Répondre à un passage](#répondre-à-un-passage-sélectionné) et [Skills et rtk](#skills-et-rtk--économiser-des-tokens). |
-| **Modèles** | Liste des modèles installés, téléchargement avec progression, suppression, chargement/déchargement de la mémoire. |
+| **Chat** | Conversation en streaming, 4 modes (**Rapide**, **Assistant**, **Code**, **Raisonnement**), pièces jointes, rendu Markdown, bouton Arrêter, historique **avec recherche et export Markdown**, bouton **Annuler toute la tâche**, **captures d'écran** lues par un modèle de vision, **dictée vocale** locale, **modèles de demandes** à variables. **Clic droit sur un passage sélectionné** pour y répondre précisément, **skills `/`** (`/caveman`…) et **rtk** pour économiser des tokens. Voir [Répondre à un passage](#répondre-à-un-passage-sélectionné) et [Skills et rtk](#skills-et-rtk--économiser-des-tokens). |
+| **Modèles** | Liste des modèles installés, téléchargement avec progression, suppression, chargement/déchargement de la mémoire. **Conseiller** (modèles et contexte adaptés à votre mémoire) et **comparaison de deux modèles** sur la même question. Voir [Choisir ses modèles](#choisir-ses-modèles--conseiller-et-comparaison). |
 | **Code** | Vous choisissez un dossier projet : l'IA l'explore, **propose un plan, attend votre accord**, puis modifie, build et teste. Bouton **Indexer** : l'IA retrouve seule le code utile par le sens de la demande. Voir [Recherche dans un projet](#recherche-dans-un-projet-par-le-sens). |
 | **Design** | Trois modes : **maquette web** (HTML/CSS), **écran mobile** (iPhone 390 × 844 ou Android 412 × 915, barre d'état, barre d'onglets et codes du système), **visuel SVG** (logos, icônes, bannières, affiches). Charte graphique imposée au modèle. L'aperçu rend à la taille d'un vrai écran : la page web en 1280 px réduite pour tenir, l'écran mobile dans un châssis de téléphone. Fenêtre séparée en taille réelle, historique des versions, vue code, retouche de l'existant, export `.html`, `.svg`, `.png`. |
-| **Reverse Engineering** | Analyse de pseudo-code Ghidra/IDA, C/C++ ou assembleur : explication, structures, vulnérabilités, rapport `.md`. |
+| **Reverse Engineering** | Analyse de pseudo-code Ghidra/IDA, C/C++ ou assembleur : explication, structures, vulnérabilités, rapport `.md`. **Comparaison de deux versions d'un binaire** (fonctions ajoutées, supprimées, modifiées). |
 | **Fichiers** | Navigation en lecture seule dans vos dossiers autorisés, aperçu, « Joindre au chat ». |
 | **Outils MCP** | État des serveurs, liste des outils (activables un par un), **journal des actions avec annulation**. |
 | **Performances** | CPU, RAM, GPU en direct, modèle chargé (répartition CPU/GPU), bouton **Vérifier l'utilisation GPU** (lance un vrai `ollama ps`). |
 | **Connecteurs IA** | Ce qui tourne en local (Ollama) et les services en ligne que vous ajoutez : Anthropic, OpenAI, Mistral, Groq, OpenRouter, DeepSeek ou tout service compatible OpenAI. Clés chiffrées par le système. |
-| **Paramètres** | Mode d'accès, dossiers autorisés, choix du modèle par mode, modèle d'embedding, raccourci de la question rapide, skills et rtk, serveurs MCP supplémentaires (ex. Ghidra). |
+| **Paramètres** | Mode d'accès, dossiers autorisés, choix du modèle par mode, modèle d'embedding, modèle de vision, raccourci de la question rapide, **tâches planifiées**, dictée vocale (Whisper), skills et rtk, serveurs MCP supplémentaires (ex. Ghidra). |
 
 **Question rapide** : `Ctrl+Maj+Espace` (`⌘⇧Espace` sur Mac) ouvre une petite fenêtre au-dessus de n'importe quelle application, avec le texte que vous venez de copier. Voir [Question rapide](#question-rapide).
 
@@ -190,6 +190,35 @@ Le raccourci global (`Ctrl+Maj+Espace` par défaut) ouvre une petite fenêtre au
 
 Sous chaque réponse de l'agent qui a modifié des fichiers, le bouton **Annuler toute la tâche** défait d'un coup ses créations, modifications et déplacements, de la plus récente à la plus ancienne : un fichier modifié trois fois revient à son état d'avant la tâche. Deux limites : les commandes lancées (PowerShell, zsh) ne peuvent pas être annulées, et les suppressions sont à restaurer depuis la Corbeille. Le bilan affiché les liste.
 
+## Lire une capture d'écran
+
+Collez une capture (`Ctrl+V` dans la zone de saisie) ou joignez un PNG/JPEG avec **Joindre**, puis demandez « que dit cette erreur ? ». Si le modèle du chat ne sait pas lire les images, un modèle de vision Ollama transcrit d'abord le texte de l'image (`qwen2.5vl:3b` par défaut, ~3,2 Go, à télécharger dans **Modèles** ; modifiable dans **Paramètres**). Le texte lu rejoint la demande : n'importe quel modèle, et l'agent avec ses outils, peut s'en servir. L'image elle-même n'est pas gardée dans l'historique. La **question rapide** propose aussi l'image copiée (capture faite avec `Win+Maj+S` ou `⌘⌃⇧4`).
+
+## Dictée vocale
+
+Le bouton **🎤 Dicter** du chat enregistre votre voix et la transcrit sur votre machine avec [whisper.cpp](https://github.com/ggml-org/whisper.cpp) : rien ne part sur Internet. À installer une fois :
+
+- **macOS** : `brew install whisper-cpp` ;
+- **Windows** : l'archive `whisper-bin-x64.zip` des versions publiées de whisper.cpp, puis indiquez `whisper-cli.exe` dans **Paramètres → Dictée vocale** ;
+- un modèle, par exemple `ggml-base.bin` (~150 Mo) ou `ggml-small.bin` (~480 Mo, plus précis), téléchargé depuis [huggingface.co/ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) et placé dans le dossier ouvert par **Ouvrir le dossier des modèles**.
+
+La langue parlée se règle au même endroit (français par défaut). Un enregistrement dure 10 minutes au plus.
+
+## Modèles de demandes
+
+Le bouton **Modèles** du chat liste des demandes réutilisables : « Revue de code », « Écrire des tests », « Traduire »… Un mot entre accolades devient une variable : `Fais la revue de {fichier}` affiche un champ *fichier* à remplir avant d'insérer la demande. Écrivez une demande puis **Enregistrer la demande** pour créer la vôtre.
+
+## Tâches planifiées
+
+Dans **Paramètres → Tâches planifiées**, une tâche envoie une demande à l'IA à heure fixe, certains jours : par exemple chaque matin à 9 h, « Lance `git log --since=yesterday` dans mon projet et résume les changements ». Le résultat arrive dans l'historique (titre ⏰) avec une notification. En mode **Agent**, les actions sensibles attendent toujours votre accord. Les tâches tournent tant que Kron est ouvert ; une tâche manquée parce que Kron était fermé est lancée à la réouverture, une seule fois. **Lancer** l'exécute tout de suite.
+
+## Choisir ses modèles : conseiller et comparaison
+
+Dans **Modèles** :
+
+- le **Conseiller** part de la mémoire de l'ordinateur et propose, pour chaque usage (rapide, programmation, raisonnement, images), le modèle le plus capable qui tient à l'aise, ainsi que la taille de contexte conseillée (bouton **Appliquer**). Chaque modèle installé est marqué *fluide*, *limite* ou *trop gros*. Ce sont des estimations à partir de la taille du modèle, pas des mesures ;
+- **Comparer deux modèles** pose la même question aux deux, l'un après l'autre pour qu'ils ne se partagent pas la mémoire, et affiche les réponses côte à côte avec le temps total, le délai avant le premier mot et les tokens par seconde.
+
 ## Répondre à un passage sélectionné
 
 Dans une conversation, **sélectionnez du texte** (dans une réponse du modèle ou dans l'un de vos messages) puis **clic droit** : un menu apparaît.
@@ -283,6 +312,8 @@ Kron ne réimplémente pas Ghidra : il appelle **`support/analyzeHeadless`**, l'
 - l'export du pseudo-code et du rapport d'analyse.
 
 **L'IA peut s'en servir elle-même.** Dès que Ghidra est détecté, quatre outils en lecture seule sont proposés au modèle dans le chat : `ghidra_analyze`, `ghidra_functions`, `ghidra_decompile` et `ghidra_strings`. Vous pouvez donc demander « analyse ce .exe et dis-moi s'il contacte le réseau ». Ces outils sont limités à vos dossiers autorisés, et le résultat est mis en cache : un binaire n'est analysé qu'une fois.
+
+**Comparer deux versions** — **Ancienne version…**, **Nouvelle version…** puis **Comparer** : Ghidra décompile les deux binaires (ou reprend son cache), et Kron liste les fonctions ajoutées, supprimées et modifiées, avec le diff de chacune. Les adresses sont ignorées : une fonction qui a seulement bougé compte comme inchangée. **Faire expliquer les changements par l'IA** place les différences dans la zone d'analyse avec une consigne prête, pour comprendre ce que corrige une mise à jour. Seules les fonctions décompilées sont comparées (300 par défaut, réglable dans *Paramètres → Ghidra*).
 
 Vous pouvez toujours coller du pseudo-code venu d'ailleurs (IDA, Hopper, Binary Ninja) dans la zone d'analyse, et ajouter un serveur MCP Ghidra tiers dans *Paramètres → Serveurs MCP*.
 
