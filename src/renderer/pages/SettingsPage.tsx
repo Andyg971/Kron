@@ -104,6 +104,7 @@ export function SettingsPage() {
         <div className="grid g2">
           <label className="field">URL d’Ollama (localhost uniquement)
             <input className="input mono" defaultValue={settings.ollamaUrl} onBlur={(e) => saveSettings({ ollamaUrl: e.target.value })} />
+            <span className="small muted">Adresse du serveur Ollama qui fait tourner les modèles. Par défaut : http://127.0.0.1:11434. Les serveurs distants sont refusés.</span>
           </label>
           <label className="field">Taille du contexte (num_ctx)
             <select className="select" value={settings.numCtx} onChange={(e) => saveSettings({ numCtx: +e.target.value })}>
@@ -112,6 +113,7 @@ export function SettingsPage() {
           </label>
           <label className="field">Température : {settings.temperature}
             <input type="range" min={0} max={1.2} step={0.1} value={settings.temperature} onChange={(e) => saveSettings({ temperature: +e.target.value })} />
+            <span className="small muted">Niveau d’aléa des réponses. Bas (0–0.3) : précis et stable, idéal pour le code. Haut (0.8+) : plus créatif, mais plus d’erreurs.</span>
           </label>
           <label className="field">Étapes max. de l’agent par demande
             <input className="input" type="number" min={1} max={100} defaultValue={settings.maxAgentSteps} onBlur={(e) => saveSettings({ maxAgentSteps: +e.target.value })} />
