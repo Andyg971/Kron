@@ -12,6 +12,8 @@ function stream(res, events) {
   for (const e of events) res.write(JSON.stringify(e) + '\n');
   res.end();
 }
+// Modèles absents de /api/tags ajoutés par un test (ex. un modèle de vision).
+const caps = (m) => MODELS[m] || state.extra?.[m];
 // port = 0 : port libre choisi par le système (les tests ne gênent pas un vrai Ollama déjà lancé sur 11434).
 export function start(port = 0) {
   const srv = http.createServer((req, res) => {
@@ -24,7 +26,7 @@ export function start(port = 0) {
       if (u === '/api/version') return res.end(JSON.stringify({ version: '0.12.0-fake' }));
       if (u === '/api/tags') return res.end(JSON.stringify({ models: Object.keys(MODELS).filter(m=>!state.deleted?.includes(m)).map((name) => ({ name, size: 4.7e9, modified_at: new Date().toISOString(), details: { family: 'qwen2', parameter_size: '7.6B', quantization_level: 'Q4_K_M' } })) }));
       if (u === '/api/ps') return res.end(JSON.stringify({ models: state.loaded.map((name) => ({ name, size: 6e9, size_vram: 2e9, expires_at: new Date(Date.now() + 6e5).toISOString() })) }));
-      if (u === '/api/show') { if (!MODELS[b.model]) { res.writeHead(404); return res.end(JSON.stringify({ error: `model '${b.model}' not found` })); } return res.end(JSON.stringify({ capabilities: MODELS[b.model], template: '' })); }
+      if (u === '/api/show') { if (!caps(b.model)) { res.writeHead(404); return res.end(JSON.stringify({ error: `model '${b.model}' not found` })); } return res.end(JSON.stringify({ capabilities: caps(b.model), template: '' })); }
       if (u === '/api/generate') { if (b.keep_alive === 0) state.loaded = state.loaded.filter((m) => m !== b.model); return res.end(JSON.stringify({ done: true })); }
       if (u === '/api/delete') { state.deleted = [...(state.deleted||[]), b.model]; return res.end(''); }
       if (u === '/api/pull') return stream(res, [{ status: 'pulling manifest' }, { status: 'downloading', completed: 50, total: 100 }, { status: 'downloading', completed: 100, total: 100 }, { status: 'success' }]);
@@ -37,8 +39,8 @@ export function start(port = 0) {
       }
       if (u === '/api/chat') {
         state.requests.push(b);
-        if (!MODELS[b.model]) { res.writeHead(404); return res.end(JSON.stringify({ error: `model "${b.model}" not found, try pulling it first` })); }
-        if (b.tools && !MODELS[b.model].includes('tools')) { res.writeHead(400); return res.end(JSON.stringify({ error: `registry.ollama.ai/library/${b.model} does not support tools` })); }
+        if (!caps(b.model)) { res.writeHead(404); return res.end(JSON.stringify({ error: `model "${b.model}" not found, try pulling it first` })); }
+        if (b.tools && !caps(b.model).includes('tools')) { res.writeHead(400); return res.end(JSON.stringify({ error: `registry.ollama.ai/library/${b.model} does not support tools` })); }
         if (!state.loaded.includes(b.model)) state.loaded.push(b.model);
         const step = state.script.shift() || { content: 'Terminé.' };
         const events = [];

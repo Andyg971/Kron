@@ -123,6 +123,27 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
     ok(/deux modèles différents/.test(err), 'deux fois le même modèle : refusé');
   }
 
+  console.log('\n[Lire une capture d’écran]');
+  {
+    const img = [{ name: 'erreur.png', data: 'iVBORw0KGgoAAAANSUhEUg==' }];
+    ok(JSON.stringify(agent.sanitizeImages([{ name: 'a', data: 'data:image/png;base64,QUJD' }, { name: 'b', data: '<script>' }, { data: '' }])) === '[{"name":"a","data":"QUJD"}]', 'images nettoyées : préfixe data: retiré, contenu invalide rejeté');
+    const r0 = await runAgent({ mode: 'fast', model: 'qwen2.5:3b', text: 'que dit cette erreur ?', images: img });
+    ok(/modèle de vision/.test(r0.conv.messages.at(-1).error || ''), 'aucun modèle de vision installé : message clair');
+    fake.state.extra = { 'qwen2.5vl:3b': ['completion', 'vision'] };
+    fake.state.requests = [];
+    fake.state.script = [{ content: 'ERREUR 42 : disque plein' }, { content: 'Libérez de la place.' }];
+    const r = await runAgent({ mode: 'fast', model: 'qwen2.5:3b', text: 'que dit cette erreur ?', images: img });
+    const vis = fake.state.requests.find((q: any) => q.model === 'qwen2.5vl:3b');
+    ok(vis?.messages?.[0]?.images?.[0] === img[0].data, 'l’image est envoyée au modèle de vision');
+    const last = fake.state.requests.at(-1);
+    const sent = last.messages.filter((m: any) => m.role === 'user').at(-1).content;
+    ok(last.model === 'qwen2.5:3b' && /<image_text name="erreur.png"/.test(sent) && /disque plein/.test(sent) && !last.messages.some((m: any) => m.images), 'le modèle du chat reçoit le texte lu, pas l’image');
+    const u = r.conv.messages.find((m: any) => m.role === 'user' && m.content === 'que dit cette erreur ?' && m.attachmentText);
+    ok(u?.attachments?.some((a: any) => a.path === 'image' && a.chars > 0) && r.conv.messages.at(-1).content === 'Libérez de la place.', 'pièce jointe image notée comme lue, puis réponse');
+    ok(!JSON.stringify(r.conv).includes(img[0].data), 'l’image elle-même n’est pas enregistrée dans l’historique');
+    delete fake.state.extra;
+  }
+
   console.log('\n[Conseiller de modèle]');
   {
     const GB = 1e9;

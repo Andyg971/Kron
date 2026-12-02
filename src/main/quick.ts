@@ -7,12 +7,25 @@ const WIDTH = 680;
 const HEIGHT = 460;
 /** Au-delà, le texte copié n'est pas proposé : ce n'est sans doute pas une sélection de texte. */
 const MAX_CLIPBOARD = 20_000;
+const MAX_CLIPBOARD_IMAGE = 15_000_000;
 
 let quickWin: BrowserWindow | null = null;
 let current = '';
 let lastError: string | undefined;
 /** Dernier contenu proposé : la fenêtre le relit au démarrage si elle a raté l'événement « quick:open ». */
-let pending = { clipboard: '' };
+let pending = { clipboard: '', image: '' };
+
+/** Capture d'écran copiée (Win+Maj+S, Cmd+Ctrl+Maj+4…) : PNG en base64, vide s'il n'y en a pas. */
+async function clipboardImage(): Promise<string> {
+  try {
+    for (const item of await clipboard.read()) {
+      if (!item.types.includes('image/png')) continue;
+      const blob = await item.getType('image/png') as Blob;
+      return blob.size <= MAX_CLIPBOARD_IMAGE ? Buffer.from(await blob.arrayBuffer()).toString('base64') : '';
+    }
+  } catch { /* presse-papiers illisible */ }
+  return '';
+}
 
 function createQuickWindow(): BrowserWindow {
   const w = new BrowserWindow({
@@ -42,7 +55,7 @@ export async function toggle() {
   if (quickWin?.isVisible() && quickWin.isFocused()) { quickWin.hide(); return; }
   const text = String(await clipboard.readText()).trim();
   const w = quickWin && !quickWin.isDestroyed() ? quickWin : (quickWin = createQuickWindow());
-  pending = { clipboard: text.length <= MAX_CLIPBOARD ? text : '' };
+  pending = { clipboard: text.length <= MAX_CLIPBOARD ? text : '', image: text ? '' : await clipboardImage() };
   const open = () => {
     w.webContents.send('quick:open', pending);
     place(w);

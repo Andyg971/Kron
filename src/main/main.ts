@@ -52,6 +52,7 @@ function confirm(req: ConfirmRequest, signal: AbortSignal): Promise<boolean> {
 let designRun: AbortController | null = null;
 let indexRun: AbortController | null = null;
 let compareRun: AbortController | null = null;
+const MAX_IMAGE_BYTES = 15_000_000;
 let previewWin: BrowserWindow | null = null;
 
 /**
@@ -279,6 +280,12 @@ function registerIpc() {
     const r = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'] });
     if (r.canceled) return [];
     return r.filePaths.map((p) => {
+      // Captures d'écran : lues ensuite par un modèle de vision.
+      if (/\.(png|jpe?g)$/i.test(p)) {
+        const size = fs.statSync(p).size;
+        if (size > MAX_IMAGE_BYTES) return { name: path.basename(p), path: p, text: '', error: `Image trop lourde (${Math.round(size / 1e6)} Mo, ${MAX_IMAGE_BYTES / 1e6} Mo au plus).` };
+        return { name: path.basename(p), path: p, text: '', image: fs.readFileSync(p).toString('base64') };
+      }
       const t = fsx.readText(p, 150_000, false);
       if (t.binary) return { name: path.basename(p), path: p, text: '', error: 'Fichier binaire : exportez le code décompilé depuis Ghidra (texte) ou utilisez le module Reverse Engineering.' };
       return { name: path.basename(p), path: p, text: t.text + (t.truncated ? '\n…[fichier tronqué]' : '') };

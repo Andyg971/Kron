@@ -17,6 +17,7 @@ const RECOMMENDED = [
   { name: 'qwen2.5-coder:7b', role: 'Programmation', size: '≈ 4,7 Go', needGo: 10 },
   { name: 'qwen3:8b', role: 'Raisonnement et calcul', size: '≈ 5,2 Go', needGo: 10 },
   { name: 'deepseek-coder:6.7b', role: 'Reverse engineering', size: '≈ 3,8 Go', needGo: 8 },
+  { name: 'qwen2.5vl:3b', role: 'Lecture des captures d’écran', size: '≈ 3,2 Go', needGo: 8 },
   { name: 'devstral:24b', role: 'Design et code, le plus capable en local', size: '≈ 14 Go', needGo: 24 },
 ];
 

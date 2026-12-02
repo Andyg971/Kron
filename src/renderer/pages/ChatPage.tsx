@@ -19,7 +19,21 @@ interface Props {
   clearAttach: () => void;
 }
 
-type Attachment = { name: string; path: string; text: string };
+/** `image` : capture en base64 (PNG/JPEG), lue par un modèle de vision avant la réponse. */
+type Attachment = { name: string; path: string; text: string; image?: string };
+
+const MAX_PASTED_IMAGE = 15_000_000;
+
+/** Image collée (Ctrl+V d'une capture d'écran) → pièce jointe. */
+function readPastedImage(file: File): Promise<Attachment> {
+  return new Promise((resolve, reject) => {
+    if (file.size > MAX_PASTED_IMAGE) return reject(new Error('Image trop lourde (15 Mo au plus).'));
+    const r = new FileReader();
+    r.onload = () => resolve({ name: file.name && file.name !== 'image.png' ? file.name : `Capture ${new Date().toLocaleTimeString('fr-FR')}.png`, path: '', text: '', image: String(r.result).replace(/^data:[^,]*,/, '') });
+    r.onerror = () => reject(new Error('Image illisible.'));
+    r.readAsDataURL(file);
+  });
+}
 
 const STATUS: Record<ToolCallRecord['status'], { label: string; cls: string }> = {
   pending: { label: 'en attente', cls: '' },
@@ -77,7 +91,7 @@ function MessageView({ m, streaming, onJump }: { m: ChatMessage; streaming: bool
             </div>
           ) : null}
           <div className="bubble"><Markdown text={m.content} /></div>
-          {m.attachments?.length ? <div style={{ marginTop: 6 }}>{m.attachments.map((a) => <span key={a.path} className="attach-chip">{a.name} <span className="muted">{Math.round(a.chars / 1000)}k car.</span></span>)}</div> : null}
+          {m.attachments?.length ? <div style={{ marginTop: 6 }}>{m.attachments.map((a, i) => <span key={i} className="attach-chip">{a.path === 'image' && <Icon name="image" size={13} />}{a.name} <span className="muted">{a.path === 'image' ? (a.chars ? 'lue' : 'lecture…') : `${Math.round(a.chars / 1000)}k car.`}</span></span>)}</div> : null}
         </div>
       </div>
     );
@@ -370,7 +384,9 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
     if (!opts.keepDraft) setAttachments([]);
     const q = opts.quotes ?? quotes;
     if (!opts.quotes) setQuotes([]);
-    await kron.agent.run({ runId: id, conversationId: convId ?? undefined, text: t, model, mode: runMode, projectFolder, attachments: att, quotes: q, skills: runSkills });
+    const images = att.filter((a) => a.image).map((a) => ({ name: a.name, data: a.image! }));
+    const files = att.filter((a) => !a.image);
+    await kron.agent.run({ runId: id, conversationId: convId ?? undefined, text: t, model, mode: runMode, projectFolder, attachments: files, images, quotes: q, skills: runSkills });
   }
 
   async function attach() {
@@ -473,7 +489,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
             </div>
           )}
           {attachments.length > 0 && (
-            <div>{attachments.map((a, i) => <span key={i} className="attach-chip">{a.name}<button onClick={() => setAttachments(attachments.filter((_, k) => k !== i))}>✕</button></span>)}</div>
+            <div>{attachments.map((a, i) => <span key={i} className="attach-chip" title={a.image ? 'Image : un modèle de vision lira son texte avant la réponse' : a.path}>{a.image && <Icon name="image" size={13} />}{a.name}<button onClick={() => setAttachments(attachments.filter((_, k) => k !== i))}>✕</button></span>)}</div>
           )}
           {preview ? (
             <div className="preview" onClick={() => setPreview(false)}>{input ? <Markdown text={input} /> : <span className="muted">Rien à prévisualiser</span>}</div>
@@ -483,6 +499,14 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
               value={input}
               placeholder={mode === 'code' ? 'Décrivez la tâche sur le projet… (Markdown accepté)' : 'Écrivez à Kron… (Markdown accepté)'}
               onChange={(e) => { setInput(e.target.value); setSlashIdx(0); setSlashOff(false); }}
+              onPaste={(e) => {
+                const imgs = Array.from(e.clipboardData.files).filter((f) => /^image\/(png|jpeg)$/.test(f.type));
+                if (!imgs.length) return;
+                e.preventDefault();
+                Promise.all(imgs.map(readPastedImage))
+                  .then((list) => setAttachments((a) => [...a, ...list]))
+                  .catch((err) => toast(cleanError(err), true));
+              }}
               onKeyDown={(e) => {
                 if (slashList.length) {
                   if (e.key === 'ArrowDown') { e.preventDefault(); setSlashIdx((i) => (i + 1) % slashList.length); return; }
@@ -496,7 +520,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
             />
           )}
           <div className="composer-bar">
-            <button className="btn ghost sm" onClick={attach} title="Joindre des fichiers texte"><Icon name="clip" size={15} /> Joindre</button>
+            <button className="btn ghost sm" onClick={attach} title="Joindre des fichiers texte ou des captures d’écran (PNG, JPEG). Vous pouvez aussi coller une capture avec Ctrl+V."><Icon name="clip" size={15} /> Joindre</button>
             <button className={`btn ghost sm ${showPrompts ? 'on' : ''}`} onClick={() => setShowPrompts(!showPrompts)} title="Modèles de demandes réutilisables, avec des {variables} à remplir"><Icon name="file" size={15} /> Modèles</button>
             <button className={`btn ghost sm`} onClick={() => setPreview(!preview)} title="Aperçu Markdown">{preview ? <><Icon name="edit" size={15} /> Éditer</> : <><Icon name="eye" size={15} /> Aperçu</>}</button>
             {mode === 'chat' ? (

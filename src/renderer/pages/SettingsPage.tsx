@@ -121,6 +121,10 @@ export function SettingsPage() {
             <input className="input mono" defaultValue={settings.embedModel} onBlur={(e) => saveSettings({ embedModel: e.target.value })} />
             <span className="small muted">Transforme le code en vecteurs pour que l’IA retrouve les bons fichiers par le sens de la demande (bouton « Indexer » en mode Code). À télécharger dans Modèles, par exemple nomic-embed-text (~270 Mo).</span>
           </label>
+          <label className="field">Modèle de vision (lecture des images)
+            <input className="input mono" defaultValue={settings.visionModel} onBlur={(e) => saveSettings({ visionModel: e.target.value })} />
+            <span className="small muted">Lit les captures d’écran collées ou jointes dans le chat (texte d’une erreur, d’une fenêtre…) quand le modèle choisi ne sait pas lire les images. À télécharger dans Modèles, par exemple qwen2.5vl:3b (~3,2 Go).</span>
+          </label>
           <label className="field">Étapes max. de l’agent par demande
             <input className="input" type="number" min={1} max={100} defaultValue={settings.maxAgentSteps} onBlur={(e) => saveSettings({ maxAgentSteps: +e.target.value })} />
           </label>

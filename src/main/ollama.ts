@@ -154,6 +154,8 @@ export interface OllamaChatMessage {
   content: string;
   tool_calls?: { function: { name: string; arguments: any } }[];
   tool_name?: string;
+  /** images en base64 (modèles de vision) */
+  images?: string[];
 }
 
 export interface ChatChunk {

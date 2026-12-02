@@ -9,7 +9,7 @@ import { loadSettings, saveConversation, getConversation, uid } from './store';
 import * as rtk from './rtk';
 import * as semantic from './semantic';
 import { skillPrompt, sanitizeActive } from './skills';
-import type { ActiveSkill, AgentEvent, ChatMessage, ChatMode, ConfirmRequest, Conversation, QuotedPassage, ToolCallRecord } from '../shared/types';
+import type { ActiveSkill, AgentEvent, ChatMessage, ChatMode, ConfirmRequest, Conversation, ImageAttachment, QuotedPassage, ToolCallRecord } from '../shared/types';
 
 export type Emit = (e: AgentEvent) => void;
 export type Confirm = (req: ConfirmRequest, signal: AbortSignal) => Promise<boolean>;
@@ -181,6 +181,46 @@ export interface RunInput {
   quotes?: QuotedPassage[];
   /** skills actifs pour cette conversation (ex. caveman) */
   skills?: ActiveSkill[];
+  /** captures d'écran jointes : lues par un modèle de vision, puis transmises en texte */
+  images?: ImageAttachment[];
+}
+
+const MAX_IMAGES = 4;
+/** ≈ 15 Mo d'image : au-delà, c'est rarement une capture d'écran */
+const MAX_IMAGE_B64 = 20_000_000;
+
+export function sanitizeImages(list: unknown): ImageAttachment[] {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, MAX_IMAGES)
+    .map((i: any) => ({ name: String(i?.name ?? 'image').slice(0, 120), data: String(i?.data ?? '').replace(/^data:[^,]*,/, '') }))
+    .filter((i) => i.data.length > 0 && i.data.length <= MAX_IMAGE_B64 && /^[A-Za-z0-9+/=\s]+$/.test(i.data.slice(0, 2000)));
+}
+
+/**
+ * Fait lire les images par un modèle de vision : le modèle du chat s'il en est un, sinon celui des réglages.
+ * Le texte obtenu rejoint la demande : n'importe quel modèle (et l'agent avec ses outils) peut ensuite s'en servir.
+ */
+export async function readImages(images: ImageAttachment[], question: string, chatModel: string, signal: AbortSignal): Promise<{ text: string; model: string }> {
+  const s = loadSettings();
+  const own = (await ollama.capabilities(chatModel)).includes('vision');
+  const model = own ? chatModel : s.visionModel;
+  if (!own && !(await ollama.capabilities(model)).includes('vision')) {
+    throw new Error(`Pour lire une image, il faut un modèle de vision : téléchargez « ${model} » dans Modèles (ou choisissez-en un autre dans Paramètres → Modèle de vision).`);
+  }
+  const blocks: string[] = [];
+  for (const img of images) {
+    let out = '';
+    const prompt = [
+      'Transcribe ALL the text visible in this image exactly, keeping line breaks (error messages, code, paths and numbers verbatim).',
+      'Then describe in one or two sentences what the image shows (application, window, dialog, chart…).',
+      `Context: the user asks « ${question.slice(0, 500)} ». Answer in the user's language. Do not answer the question itself.`,
+    ].join('\n');
+    for await (const ch of ollama.chat({ model, messages: [{ role: 'user', content: prompt, images: [img.data] }], signal })) out += ch.content;
+    blocks.push(`<image_text name="${img.name.replace(/"/g, '')}" read_by="${model}">\n${out.trim()}\n</image_text>`);
+  }
+  // Un seul gros modèle en mémoire : le modèle de vision laisse la place au modèle du chat.
+  if (!own && s.unloadOnSwitch) await ollama.unload(model);
+  return { text: blocks.join('\n\n'), model };
 }
 
 export async function run(input: RunInput, emit: Emit, confirm: Confirm): Promise<void> {
@@ -202,6 +242,7 @@ export async function run(input: RunInput, emit: Emit, confirm: Confirm): Promis
   if (input.projectFolder) conv.projectFolder = input.projectFolder;
   if (input.skills !== undefined) conv.skills = sanitizeActive(input.skills);
   const quotes = sanitizeQuotes(input.quotes);
+  const images = sanitizeImages(input.images);
   // Mode Code avec un projet indexé : les passages les plus proches de la demande accompagnent le message.
   const projectCtx = input.mode === 'code' && conv.projectFolder ? await semantic.contextFor(conv.projectFolder, input.text).catch(() => '') : '';
   const files = input.attachments?.length ? input.attachments.map((a) => `<attached_file name="${a.name}" path="${a.path}">\n${a.text}\n</attached_file>`).join('\n\n') : '';
@@ -214,7 +255,10 @@ export async function run(input: RunInput, emit: Emit, confirm: Confirm): Promis
     runId: input.runId,
     createdAt: Date.now(),
     ...(quotes.length ? { quotes } : {}),
-    attachments: input.attachments?.map((a) => ({ name: a.name, path: a.path, chars: a.text.length })),
+    attachments: [
+      ...(input.attachments || []).map((a) => ({ name: a.name, path: a.path, chars: a.text.length })),
+      ...images.map((i) => ({ name: i.name, path: 'image', chars: 0 })),
+    ],
     attachmentText: extra || undefined,
   };
   conv.messages.push(user);
@@ -225,6 +269,14 @@ export async function run(input: RunInput, emit: Emit, confirm: Confirm): Promis
     // Un seul gros modèle en mémoire à la fois (32 Go de RAM partagés avec la Radeon intégrée).
     if (s.unloadOnSwitch && lastModel && lastModel !== input.model) await ollama.unload(lastModel);
     lastModel = input.model;
+
+    if (images.length) {
+      const read = await readImages(images, input.text, input.model, ctrl.signal);
+      user.attachmentText = [user.attachmentText, read.text].filter(Boolean).join('\n\n');
+      user.attachments = user.attachments?.map((a) => (a.path === 'image' ? { ...a, chars: read.text.length } : a));
+      saveConversation(conv);
+      emit({ type: 'message-update', runId: input.runId, message: user });
+    }
 
     const caps = await ollama.capabilities(input.model);
     const toolsAvailable = input.mode !== 'fast' && input.mode !== 'reason' && mcp.allTools().some((t) => t.exposed);

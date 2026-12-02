@@ -46,6 +46,8 @@ export interface Settings {
   embedModel: string;
   /** raccourci clavier global de la question rapide (format Electron, vide = désactivé) */
   quickShortcut: string;
+  /** modèle Ollama de vision qui lit les images jointes quand le modèle du chat ne sait pas le faire */
+  visionModel: string;
 }
 
 export type ModelRole = keyof Settings['modeModels'];
@@ -140,6 +142,9 @@ export interface RtkStatus {
   verified: boolean;
   note?: string;
 }
+
+/** Image jointe à une demande (PNG ou JPEG, en base64 sans préfixe data:). */
+export interface ImageAttachment { name: string; data: string }
 
 export interface ChatMessage {
   id: string;

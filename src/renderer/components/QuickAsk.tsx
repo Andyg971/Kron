@@ -13,6 +13,7 @@ export function QuickAsk() {
   const [model, setModel] = useState('');
   const [clip, setClip] = useState('');
   const [useClip, setUseClip] = useState(true);
+  const [image, setImage] = useState('');
   const [input, setInput] = useState('');
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
@@ -23,10 +24,11 @@ export function QuickAsk() {
   const taRef = useRef<HTMLTextAreaElement>(null);
 
   /** Chaque ouverture repart d'une question vierge, sauf si une réponse est en cours. */
-  function reset(clipboard: string) {
+  function reset(p: { clipboard: string; image?: string }) {
     if (runRef.current) return;
-    setClip(clipboard);
-    setUseClip(!!clipboard);
+    setClip(p.clipboard);
+    setImage(p.image || '');
+    setUseClip(!!(p.clipboard || p.image));
     setInput('');
     setQuestion('');
     setAnswer('');
@@ -43,8 +45,8 @@ export function QuickAsk() {
         setModel(s.autoModel ? pickModel('fast', s, chat, s.defaultModel) : s.defaultModel);
       } catch { setError('Ollama est hors ligne : lancez Ollama puis réessayez.'); }
     })();
-    kron.quick.pending().then((p: { clipboard: string }) => reset(p.clipboard));
-    const offOpen = kron.quick.onOpen((p: { clipboard: string }) => reset(p.clipboard));
+    kron.quick.pending().then(reset);
+    const offOpen = kron.quick.onOpen(reset);
     const offEv = kron.agent.onEvent((e: AgentEvent) => {
       if (e.runId !== runRef.current) return;
       if (e.type === 'token') setAnswer((a) => a + e.content);
@@ -68,8 +70,9 @@ export function QuickAsk() {
     setError('');
     setInput('');
     const attachments = useClip && clip && !convId ? [{ name: 'Texte copié', path: 'presse-papiers', text: clip }] : [];
+    const images = useClip && image && !convId ? [{ name: 'Image copiée.png', data: image }] : [];
     try {
-      await kron.agent.run({ runId: id, conversationId: convId ?? undefined, text: t, model, mode: 'fast', attachments });
+      await kron.agent.run({ runId: id, conversationId: convId ?? undefined, text: t, model, mode: 'fast', attachments, images });
     } catch (e: any) { runRef.current = null; setRunId(null); setError(cleanError(e)); }
   }
 
@@ -89,17 +92,24 @@ export function QuickAsk() {
           <span>Joindre le texte copié : <span className="muted">« {clip.length > CLIP_PREVIEW ? clip.slice(0, CLIP_PREVIEW) + '…' : clip} »</span></span>
         </label>
       )}
+      {image && !clip && !convId && (
+        <label className="quick-clip">
+          <input type="checkbox" checked={useClip} onChange={(e) => setUseClip(e.target.checked)} />
+          <img src={`data:image/png;base64,${image}`} alt="" style={{ maxHeight: 54, maxWidth: 120, borderRadius: 4 }} />
+          <span>Joindre l’image copiée <span className="muted">(un modèle de vision lira son texte)</span></span>
+        </label>
+      )}
       <div className="quick-body">
         {question && <div className="quick-q">{question}</div>}
         {answer && <Markdown text={answer} streaming={!!runId} />}
-        {runId && !answer && <div className="small muted">Le modèle réfléchit…</div>}
+        {runId && !answer && <div className="small muted">{useClip && image ? 'Lecture de l’image puis réponse…' : 'Le modèle réfléchit…'}</div>}
         {error && <div className="err-box">{error}</div>}
       </div>
       <textarea
         ref={taRef}
         className="quick-input"
         value={input}
-        placeholder={convId ? 'Une autre question sur le même sujet…' : clip && useClip ? 'Que faire de ce texte ? (résumer, traduire, expliquer…)' : 'Posez votre question…'}
+        placeholder={convId ? 'Une autre question sur le même sujet…' : (clip || image) && useClip ? (clip ? 'Que faire de ce texte ? (résumer, traduire, expliquer…)' : 'Que faire de cette image ? (lire l’erreur, expliquer…)') : 'Posez votre question…'}
         onChange={(e) => setInput(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
         rows={2}

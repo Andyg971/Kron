@@ -126,6 +126,7 @@ export function ReversePage() {
     const f = files[0];
     if (!f) return;
     if (f.error) return toast(f.error, true);
+    if (f.image) return toast('Image : collez-la plutôt dans le Chat, un modèle de vision lira son texte.', true);
     setCode(f.text);
     setFileName(f.name);
     if (/\.(asm|s)$/i.test(f.name)) setLanguage('asm'); else if (/\.(cpp|cc|hpp)$/i.test(f.name)) setLanguage('cpp'); else if (/\.(c|h)$/i.test(f.name)) setLanguage('c');
