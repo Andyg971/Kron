@@ -18,7 +18,7 @@ const api = {
   mcp: { status: invoke('mcp:status'), tools: invoke('mcp:tools'), reconnect: invoke('mcp:reconnect'), log: invoke('mcp:log'), call: invoke('mcp:call'), onChanged: on('mcp:changed') },
   agent: { run: invoke('agent:run'), abort: invoke('agent:abort'), onEvent: on('agent:event') },
   confirm: { respond: invoke('confirm:respond'), onRequest: on('confirm:request'), onCancel: on('confirm:cancel') },
-  conv: { list: invoke('conv:list'), get: invoke('conv:get'), delete: invoke('conv:delete'), rename: invoke('conv:rename') },
+  conv: { list: invoke('conv:list'), get: invoke('conv:get'), delete: invoke('conv:delete'), rename: invoke('conv:rename'), search: invoke('conv:search'), export: invoke('conv:export') },
   skills: { list: invoke('skills:list'), save: invoke('skills:save'), remove: invoke('skills:delete'), openFolder: invoke('skills:open-folder') },
   rtk: { status: invoke('rtk:status'), gain: invoke('rtk:gain') },
   journal: { list: invoke('journal:list'), undo: invoke('journal:undo'), openFolder: invoke('journal:open-folder') },

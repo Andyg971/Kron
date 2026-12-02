@@ -2,7 +2,7 @@ import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import type { Conversation, ConversationSummary, Settings } from '../shared/types';
+import type { Conversation, ConversationHit, ConversationSummary, Settings } from '../shared/types';
 
 export function dataDir(...p: string[]) {
   const dir = path.join(app.getPath('userData'), ...p);
@@ -143,6 +143,37 @@ export function listConversations(): ConversationSummary[] {
     } catch { /* fichier corrompu ignoré */ }
   }
   return out.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/** Minuscules et sans accents : « Écrire » trouve « ecrire ». Sur du texte NFC, la longueur ne change pas. */
+const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+const SNIPPET_RADIUS = 60;
+const MAX_HITS = 50;
+
+/** Cherche dans les titres et le texte des messages (pas dans les sorties d'outils). */
+export function searchConversations(query: string): ConversationHit[] {
+  const q = fold(query.trim());
+  if (q.length < 2) return [];
+  const hits: ConversationHit[] = [];
+  for (const f of fs.readdirSync(convDir())) {
+    if (!f.endsWith('.json')) continue;
+    let c: Conversation;
+    try { c = JSON.parse(fs.readFileSync(path.join(convDir(), f), 'utf8')); } catch { continue; }
+    let snippet = '';
+    for (const m of c.messages) {
+      if (m.role !== 'user' && m.role !== 'assistant') continue;
+      const i = fold(m.content).indexOf(q);
+      if (i < 0) continue;
+      const start = Math.max(0, i - SNIPPET_RADIUS);
+      const end = Math.min(m.content.length, i + q.length + SNIPPET_RADIUS);
+      snippet = (start ? '…' : '') + m.content.slice(start, end).replace(/\s+/g, ' ') + (end < m.content.length ? '…' : '');
+      break;
+    }
+    if (!snippet && !fold(c.title).includes(q)) continue;
+    hits.push({ id: c.id, title: c.title, mode: c.mode, model: c.model, updatedAt: c.updatedAt, snippet });
+  }
+  return hits.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_HITS);
 }
 
 export function getConversation(id: string): Conversation | null {

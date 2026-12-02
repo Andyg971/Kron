@@ -18,7 +18,8 @@ import * as fsx from './fsx';
 import { isInsideAllowed } from './security';
 import { readJournal, undo, housekeeping } from './journal';
 import * as winState from './window-state';
-import { loadSettings, saveSettings, listConversations, getConversation, deleteConversation, saveConversation } from './store';
+import { loadSettings, saveSettings, listConversations, getConversation, deleteConversation, saveConversation, searchConversations } from './store';
+import { conversationToMarkdown, exportFileName } from '../shared/convExport';
 import type { ConfirmRequest, Settings } from '../shared/types';
 // Le nom affiché passe à « Kron » ; le dossier de données reste « KronAi » pour ne perdre ni conversations ni réglages.
 app.setPath('userData', path.join(app.getPath('appData'), 'KronAi'));
@@ -191,6 +192,15 @@ function registerIpc() {
   h('conv:get', (id: string) => getConversation(id));
   h('conv:delete', (id: string) => deleteConversation(id));
   h('conv:rename', (id: string, title: string) => { const c = getConversation(id); if (c) { c.title = title; saveConversation(c); } });
+  h('conv:search', (q: string) => searchConversations(String(q ?? '')));
+  h('conv:export', async (id: string) => {
+    const c = getConversation(id);
+    if (!c) throw new Error('Conversation introuvable.');
+    const r = await dialog.showSaveDialog(win!, { defaultPath: path.join(app.getPath('documents'), exportFileName(c)), filters: [{ name: 'Markdown', extensions: ['md'] }] });
+    if (r.canceled || !r.filePath) return null;
+    fs.writeFileSync(r.filePath, conversationToMarkdown(c), 'utf8');
+    return r.filePath;
+  });
 
   // Skills (/caveman…) et rtk
   h('skills:list', () => skills.listSkills());

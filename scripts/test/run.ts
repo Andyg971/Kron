@@ -7,7 +7,8 @@ import * as mcp from '../../src/main/mcp';
 import * as agent from '../../src/main/agent';
 import * as re from '../../src/main/re';
 import * as ghidra from '../../src/main/ghidra';
-import { saveSettings, loadSettings } from '../../src/main/store';
+import { saveSettings, loadSettings, saveConversation, searchConversations } from '../../src/main/store';
+import { conversationToMarkdown, exportFileName } from '../../src/shared/convExport';
 import { readJournal, undo, housekeeping } from '../../src/main/journal';
 import * as system from '../../src/main/system';
 import * as ghSetup from '../../src/main/ghidra-setup';
@@ -61,6 +62,24 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   const cli = await ollama.ollamaPsCli();
   // Avec Ollama installé (cas d'un poste de développement), la vraie CLI répond ; sans lui, le message doit être clair.
   ok(cli.ok ? typeof cli.output === 'string' : /introuvable/.test(cli.output), 'ollama ps : sortie de la CLI, ou message clair si elle est absente');
+
+  console.log('\n[Historique : recherche et export]');
+  {
+    const now = Date.now();
+    saveConversation({ id: 'c_search1', title: 'Réglage du proxy', mode: 'chat', model: 'm', createdAt: now, updatedAt: now, messages: [
+      { id: 'u1', role: 'user', content: 'Comment Écrire un fichier de configuration nginx ?', createdAt: now, quotes: [{ text: 'passage cité', from: 'assistant' }] },
+      { id: 'a1', role: 'assistant', content: 'Voici la configuration.', createdAt: now, model: 'm', toolCalls: [{ id: 't1', name: 'write_file', args: { path: 'C:/x/nginx.conf' }, status: 'done' }] },
+      { id: 't1m', role: 'tool', toolName: 'write_file', content: 'sortie-outil-introuvable', createdAt: now },
+    ] });
+    const h1 = searchConversations('ecrire');
+    ok(h1.some((h) => h.id === 'c_search1' && /Écrire un fichier/.test(h.snippet)), 'recherche sans accents ni casse, avec extrait');
+    ok(searchConversations('proxy').some((h) => h.id === 'c_search1' && h.snippet === ''), 'recherche dans le titre');
+    ok(!searchConversations('sortie-outil-introuvable').length, 'les sorties d’outils ne sont pas cherchées');
+    ok(!searchConversations('a').length, 'requête trop courte : aucun résultat');
+    const md = conversationToMarkdown(JSON.parse(fs.readFileSync(path.join(dataDir('conversations'), 'c_search1.json'), 'utf8')));
+    ok(md.startsWith('# Réglage du proxy') && /## Vous/.test(md) && /> passage cité/.test(md) && /`write_file` C:\/x\/nginx.conf \(done\)/.test(md) && !/sortie-outil/.test(md), 'export Markdown : titre, messages, citations, actions, sans sorties brutes');
+    ok(exportFileName({ title: 'a/b:c*?' } as any) === 'a b c.md', 'nom de fichier d’export nettoyé');
+  }
 
   console.log('\n[MCP Desktop Commander]');
   await mcp.startAll();

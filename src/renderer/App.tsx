@@ -2,7 +2,10 @@ import React, { Suspense, lazy, createContext, useCallback, useContext, useEffec
 import { Icon, type IconName } from './components/Icon';
 import { kron, modelRole } from './api';
 import { applyTheme, loadTheme, type Theme } from './theme';
-import type { ConversationSummary, McpServerStatus, OllamaModel, OllamaStatus, Settings } from '../shared/types';
+import type { ConversationHit, ConversationSummary, McpServerStatus, OllamaModel, OllamaStatus, Settings } from '../shared/types';
+import { cleanError } from './errors';
+
+const SEARCH_DEBOUNCE_MS = 200;
 import { ConfirmHost } from './components/ConfirmHost';
 import { OllamaSetup } from './components/OllamaSetup';
 import { UpdateBanner } from './components/UpdateBanner';
@@ -139,7 +142,23 @@ export function App() {
   const store: Store = { settings, saveSettings, models, refreshModels, ollama, mcp, model, setModel, warm, conversations, refreshConversations, go, toast };
   const dc = mcp.find((m) => m.id === 'desktop-commander');
   const historyMode = section === 'code' ? 'code' : 'chat';
-  const history = conversations.filter((c) => (historyMode === 'code' ? c.mode === 'code' : c.mode !== 'code'));
+  const inMode = (c: ConversationSummary) => (historyMode === 'code' ? c.mode === 'code' : c.mode !== 'code');
+  const [query, setQuery] = useState('');
+  const [hits, setHits] = useState<ConversationHit[] | null>(null);
+  useEffect(() => {
+    if (query.trim().length < 2) { setHits(null); return; }
+    let stale = false;
+    const t = setTimeout(async () => { const r = await kron.conv.search(query); if (!stale) setHits(r); }, SEARCH_DEBOUNCE_MS);
+    return () => { stale = true; clearTimeout(t); };
+  }, [query, conversations]);
+  const history: (ConversationSummary & { snippet?: string })[] = (hits ?? conversations).filter(inMode);
+
+  async function exportConv(id: string) {
+    try {
+      const p = await kron.conv.export(id);
+      if (p) toast(`Conversation exportée : ${p}`);
+    } catch (e: any) { toast(cleanError(e), true); }
+  }
 
   return (
     <Ctx.Provider value={store}>
@@ -165,11 +184,18 @@ export function App() {
                 <span>{section === 'code' ? 'Projets récents' : 'Historique'}</span>
                 <button className="btn ghost sm" title="Nouvelle conversation" onClick={() => go(section, { conversationId: null })} aria-label="Nouvelle conversation"><Icon name="plus" size={16} /></button>
               </div>
+              <div className="history-search">
+                <Icon name="search" size={14} />
+                <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher dans l’historique" aria-label="Rechercher dans l’historique"
+                  onKeyDown={(e) => { if (e.key === 'Escape') setQuery(''); }} />
+                {query && <button className="x" title="Effacer" onClick={() => setQuery('')}>✕</button>}
+              </div>
               <div className="history">
-                {history.length === 0 && <div className="muted small" style={{ padding: '4px 10px' }}>Aucune conversation</div>}
+                {history.length === 0 && <div className="muted small" style={{ padding: '4px 10px' }}>{hits ? 'Aucun résultat' : 'Aucune conversation'}</div>}
                 {history.map((c) => (
                   <div key={c.id} className={`history-item ${activeConv[section] === c.id ? 'active' : ''}`} onClick={() => go(section, { conversationId: c.id })} title={c.title}>
-                    <span className="t">{c.title}</span>
+                    <span className="t">{c.title}{c.snippet && <span className="snip">{c.snippet}</span>}</span>
+                    <button className="x" title="Exporter en Markdown" aria-label="Exporter en Markdown" onClick={(e) => { e.stopPropagation(); exportConv(c.id); }}><Icon name="file" size={13} /></button>
                     <button className="x" title="Supprimer" onClick={async (e) => {
                       e.stopPropagation();
                       if (!confirm(`Supprimer la conversation « ${c.title} » ?`)) return;

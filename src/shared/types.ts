@@ -177,6 +177,9 @@ export interface ConversationSummary {
   updatedAt: number;
 }
 
+/** Résultat de recherche dans l'historique : extrait autour du texte trouvé (vide si seul le titre correspond). */
+export interface ConversationHit extends ConversationSummary { snippet: string }
+
 export type RiskLevel = 'safe' | 'write' | 'destructive' | 'admin' | 'irreversible';
 
 export interface ConfirmRequest {
