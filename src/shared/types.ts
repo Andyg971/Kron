@@ -42,6 +42,8 @@ export interface Settings {
   useRtk: boolean;
   /** préfixes de commandes concernées par rtk */
   rtkCommands: string[];
+  /** modèle Ollama d'embedding pour la recherche par le sens dans un projet */
+  embedModel: string;
 }
 
 export type ModelRole = keyof Settings['modeModels'];
@@ -209,6 +211,33 @@ export interface JournalEntry {
   /** tâche de l'agent (un envoi de message) qui a lancé l'action : permet de tout annuler d'un coup */
   runId?: string;
   undo?: { kind: 'restore-file' | 'delete-created' | 'move-back' | 'trash'; files: string[]; backupDir?: string; done?: boolean; from?: string; to?: string };
+}
+
+// ---------- Recherche par le sens dans un projet ----------
+
+export interface IndexStatus {
+  folder: string;
+  indexed: boolean;
+  files: number;
+  chunks: number;
+  model?: string;
+  updatedAt?: number;
+}
+
+export interface IndexEvent {
+  folder: string;
+  phase: 'scan' | 'embed' | 'done' | 'error';
+  done: number;
+  total: number;
+  error?: string;
+}
+
+export interface SearchHit {
+  path: string;
+  startLine: number;
+  endLine: number;
+  score: number;
+  text: string;
 }
 
 /** Bilan de l'annulation d'une tâche entière. */

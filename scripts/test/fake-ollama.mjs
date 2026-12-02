@@ -28,6 +28,13 @@ export function start(port = 0) {
       if (u === '/api/generate') { if (b.keep_alive === 0) state.loaded = state.loaded.filter((m) => m !== b.model); return res.end(JSON.stringify({ done: true })); }
       if (u === '/api/delete') { state.deleted = [...(state.deleted||[]), b.model]; return res.end(''); }
       if (u === '/api/pull') return stream(res, [{ status: 'pulling manifest' }, { status: 'downloading', completed: 50, total: 100 }, { status: 'downloading', completed: 100, total: 100 }, { status: 'success' }]);
+      if (u === '/api/embed') {
+        state.embedCalls = (state.embedCalls || 0) + 1;
+        if (b.model !== 'nomic-embed-text') { res.writeHead(404); return res.end(JSON.stringify({ error: `model "${b.model}" not found, try pulling it first` })); }
+        // Sac de mots haché sur 64 dimensions : deux textes qui partagent des mots ont des vecteurs proches.
+        const vec = (t) => { const v = new Array(64).fill(0); for (const w of t.toLowerCase().match(/[a-zà-ÿ]{3,}/g) || []) { let h = 0; for (const ch of w) h = (h * 31 + ch.charCodeAt(0)) >>> 0; v[h % 64] += 1; } return v; };
+        return res.end(JSON.stringify({ embeddings: b.input.map(vec) }));
+      }
       if (u === '/api/chat') {
         state.requests.push(b);
         if (!MODELS[b.model]) { res.writeHead(404); return res.end(JSON.stringify({ error: `model "${b.model}" not found, try pulling it first` })); }

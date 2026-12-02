@@ -3,7 +3,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { kron, uid } from '../api';
 import { useStore } from '../App';
 import { Markdown } from '../components/Markdown';
-import type { ActiveSkill, AgentEvent, ChatMessage, ChatMode, ModelRole, QuotedPassage, RunUndoReport, SkillInfo, ToolCallRecord } from '../../shared/types';
+import type { ActiveSkill, AgentEvent, ChatMessage, ChatMode, IndexEvent, IndexStatus, ModelRole, QuotedPassage, RunUndoReport, SkillInfo, ToolCallRecord } from '../../shared/types';
 import { cleanError } from '../errors';
 import { pickModel } from '../modelPick';
 import { SelectionMenu } from '../components/SelectionMenu';
@@ -152,7 +152,46 @@ function UndoRunButton({ runId }: { runId: string }) {
   );
 }
 
-const SUGGEST_CHAT:{ i?: IconName; t: string; p: string; m?: ChatMode }[] = [
+const samePath = (a: string, b: string) => a.replace(/[\\/]+$/, '').toLowerCase() === b.replace(/[\\/]+$/, '').toLowerCase();
+
+/** Index de recherche par le sens du projet : état, progression, bouton pour (ré)indexer. */
+function IndexButton({ folder }: { folder: string }) {
+  const { toast } = useStore();
+  const [st, setSt] = useState<IndexStatus | null>(null);
+  const [prog, setProg] = useState<IndexEvent | null>(null);
+  useEffect(() => {
+    let live = true;
+    const refresh = () => kron.index.status(folder).then((s: IndexStatus) => { if (live) setSt(s); }).catch(() => {});
+    setProg(null);
+    refresh();
+    // L'agent peut aussi indexer (outil search_project) : la progression s'affiche ici dans les deux cas.
+    const off = kron.index.onEvent((e: IndexEvent) => {
+      if (!live || !samePath(e.folder, folder)) return;
+      if (e.phase === 'done' || e.phase === 'error') { setProg(null); refresh(); } else setProg(e);
+    });
+    return () => { live = false; off(); };
+  }, [folder]);
+  async function build() {
+    try {
+      setProg({ folder, phase: 'scan', done: 0, total: 0 });
+      const s: IndexStatus = await kron.index.build(folder);
+      toast(`Projet indexé : ${s.files} fichiers, ${s.chunks} passages.`);
+    } catch (e: any) { setProg(null); toast(cleanError(e), true); }
+  }
+  if (prog) {
+    return (
+      <button className="btn ghost sm" onClick={() => kron.index.cancel()} title="Arrêter l’indexation">
+        <Icon name="search" size={15} /> {prog.phase === 'scan' ? 'Lecture du projet…' : `Indexation ${prog.done}/${prog.total}`} ✕
+      </button>
+    );
+  }
+  const title = st?.indexed
+    ? `Index du projet : ${st.files} fichiers, ${st.chunks} passages (${st.model}). L’IA retrouve seule le code utile. Cliquer met l’index à jour.`
+    : 'Indexer le projet : l’IA pourra retrouver le code utile par le sens de la demande, sans pièce jointe. Nécessite un modèle d’embedding (Paramètres).';
+  return <button className="btn ghost sm" onClick={build} title={title}><Icon name="search" size={15} /> {st?.indexed ? `Indexé (${st.files})` : 'Indexer'}</button>;
+}
+
+const SUGGEST_CHAT: { i?: IconName; t: string; p: string; m?: ChatMode }[] = [
   { i: 'bolt', t: 'Question rapide', p: 'Explique-moi la différence entre TCP et UDP en 5 points.', m: 'fast' },
   { i: 'wrench', t: 'Explorer mon Bureau', p: 'Liste le contenu de mon Bureau et résume ce que tu y trouves.', m: 'chat' },
   { i: 'wrench', t: 'Écrire un rapport', p: 'Crée un fichier Markdown « notes-kronai.md » dans Documents avec un modèle de rapport technique.', m: 'chat' },
@@ -458,7 +497,10 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
                 {MODES.map((x) => <button key={x.id} className={chatMode === x.id ? 'on' : ''} title={x.title} onClick={() => setChatMode(x.id)}><Icon name={x.i} size={14} /> {x.label}</button>)}
               </div>
             ) : (
-              <button className="btn ghost sm mono" onClick={pickFolder} title={projectFolder}><Icon name="folder" size={15} /> {projectFolder ? projectFolder.split(/[\\/]/).pop() : 'Projet…'}</button>
+              <>
+                <button className="btn ghost sm mono" onClick={pickFolder} title={projectFolder}><Icon name="folder" size={15} /> {projectFolder ? projectFolder.split(/[\\/]/).pop() : 'Projet…'}</button>
+                {projectFolder && <IndexButton folder={projectFolder} />}
+              </>
             )}
             <div className="spacer" />
             {runId ? (

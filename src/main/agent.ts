@@ -7,6 +7,7 @@ import { evaluate, buildPreview, expandPath } from './security';
 import { appendJournal, prepareUndo } from './journal';
 import { loadSettings, saveConversation, getConversation, uid } from './store';
 import * as rtk from './rtk';
+import * as semantic from './semantic';
 import { skillPrompt, sanitizeActive } from './skills';
 import type { ActiveSkill, AgentEvent, ChatMessage, ChatMode, ConfirmRequest, Conversation, QuotedPassage, ToolCallRecord } from '../shared/types';
 
@@ -70,6 +71,7 @@ export function systemPrompt(mode: ChatMode, conv: Conversation, nativeTools: bo
       conv.projectFolder ? `Project folder: ${conv.projectFolder}` : 'No project folder selected yet: ask the user to pick one with the 📂 button in the composer before writing any code, and meanwhile do not invent file paths.',
       'Workflow: explore the project, explain it, then BEFORE any modification list a numbered plan (files to change) and wait for the user\'s OK; then apply it and run build/tests if available.',
     );
+    if (toolsAvailable && mcp.findTool('search_project')?.exposed) lines.push('To locate code by meaning (not exact names), call search_project with the project folder.');
   }
   if (mode === 'reason') lines.push('Reason step by step, verify calculations, state uncertainty.');
   return lines.join('\n');
@@ -200,6 +202,10 @@ export async function run(input: RunInput, emit: Emit, confirm: Confirm): Promis
   if (input.projectFolder) conv.projectFolder = input.projectFolder;
   if (input.skills !== undefined) conv.skills = sanitizeActive(input.skills);
   const quotes = sanitizeQuotes(input.quotes);
+  // Mode Code avec un projet indexé : les passages les plus proches de la demande accompagnent le message.
+  const projectCtx = input.mode === 'code' && conv.projectFolder ? await semantic.contextFor(conv.projectFolder, input.text).catch(() => '') : '';
+  const files = input.attachments?.length ? input.attachments.map((a) => `<attached_file name="${a.name}" path="${a.path}">\n${a.text}\n</attached_file>`).join('\n\n') : '';
+  const extra = [projectCtx, files].filter(Boolean).join('\n\n');
 
   const user: ChatMessage = {
     id: uid('m_'),
@@ -209,7 +215,7 @@ export async function run(input: RunInput, emit: Emit, confirm: Confirm): Promis
     createdAt: Date.now(),
     ...(quotes.length ? { quotes } : {}),
     attachments: input.attachments?.map((a) => ({ name: a.name, path: a.path, chars: a.text.length })),
-    attachmentText: input.attachments?.length ? input.attachments.map((a) => `<attached_file name="${a.name}" path="${a.path}">\n${a.text}\n</attached_file>`).join('\n\n') : undefined,
+    attachmentText: extra || undefined,
   };
   conv.messages.push(user);
   saveConversation(conv);

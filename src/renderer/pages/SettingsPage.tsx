@@ -115,6 +115,10 @@ export function SettingsPage() {
             <input type="range" min={0} max={1.2} step={0.1} value={settings.temperature} onChange={(e) => saveSettings({ temperature: +e.target.value })} />
             <span className="small muted">Niveau d’aléa des réponses. Bas (0–0.3) : précis et stable, idéal pour le code. Haut (0.8+) : plus créatif, mais plus d’erreurs.</span>
           </label>
+          <label className="field">Modèle d’embedding (recherche dans un projet)
+            <input className="input mono" defaultValue={settings.embedModel} onBlur={(e) => saveSettings({ embedModel: e.target.value })} />
+            <span className="small muted">Transforme le code en vecteurs pour que l’IA retrouve les bons fichiers par le sens de la demande (bouton « Indexer » en mode Code). À télécharger dans Modèles, par exemple nomic-embed-text (~270 Mo).</span>
+          </label>
           <label className="field">Étapes max. de l’agent par demande
             <input className="input" type="number" min={1} max={100} defaultValue={settings.maxAgentSteps} onBlur={(e) => saveSettings({ maxAgentSteps: +e.target.value })} />
           </label>

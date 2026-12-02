@@ -23,6 +23,7 @@ import { dataDir } from '../../src/main/store';
 import { evaluate, matchesAutoApprove } from '../../src/main/security';
 import * as skills from '../../src/main/skills';
 import * as rtk from '../../src/main/rtk';
+import * as semantic from '../../src/main/semantic';
 import { parseSlash, nextLevel, slashSuggestions } from '../../src/renderer/skillsUtil';
 import { cleanError } from '../../src/renderer/errors';
 
@@ -88,6 +89,51 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(s0.state === 'connected', `connexion MCP (${s0.serverVersion}) ${s0.error || ''}`);
   const tools = mcp.allTools();
   ok(tools.some((t) => t.name === 'read_file') && tools.some((t) => t.name === 'start_process'), `${tools.length} outils réels listés`);
+
+  console.log('\n[Recherche par le sens dans un projet]');
+  {
+    const proj = path.join(ALLOWED, 'projet');
+    fs.mkdirSync(path.join(proj, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(proj, 'node_modules', 'lib'), { recursive: true });
+    fs.writeFileSync(path.join(proj, 'src', 'auth.ts'), 'export function login(user, password) {\n  // vérifie le mot de passe et ouvre la session\n  return checkPassword(user, password);\n}\n');
+    fs.writeFileSync(path.join(proj, 'src', 'cart.ts'), 'export function addToCart(item) {\n  // ajoute un article au panier\n  cart.push(item);\n}\n');
+    fs.writeFileSync(path.join(proj, 'node_modules', 'lib', 'index.js'), 'password session login password');
+    fs.writeFileSync(path.join(proj, 'logo.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0]));
+    ok(semantic.chunkText(Array.from({ length: 100 }, (_, i) => `ligne ${i + 1}`).join('\n')).map((c) => `${c.start}-${c.end}`).join(' ') === '1-40 31-70 61-100', 'découpage en morceaux de 40 lignes qui se recouvrent');
+    ok(!semantic.status(proj).indexed, 'projet non indexé au départ');
+    const events: any[] = [];
+    semantic.setProgressListener((e) => events.push(e));
+    const st1 = await semantic.indexFolder(proj);
+    ok(st1.indexed && st1.files === 2 && st1.model === 'nomic-embed-text', 'indexation : seuls les fichiers texte du projet (ni node_modules, ni images)');
+    ok(events.some((e) => e.phase === 'embed') && events.at(-1)?.phase === 'done', 'progression de l’indexation signalée');
+    const hits = await semantic.search(proj, 'login password session');
+    ok(hits[0]?.path === path.join(proj, 'src', 'auth.ts') && hits[0].startLine === 1, 'la question retrouve le bon fichier en premier');
+    const calls = fake.state.embedCalls;
+    await semantic.indexFolder(proj);
+    ok(fake.state.embedCalls === calls, 'réindexation sans changement : aucun recalcul');
+    fs.writeFileSync(path.join(proj, 'src', 'cart.ts'), 'export function clearCart() {}\n');
+    fs.utimesSync(path.join(proj, 'src', 'cart.ts'), new Date(), new Date(Date.now() + 5000));
+    await semantic.indexFolder(proj);
+    ok(fake.state.embedCalls === calls + 1, 'fichier modifié : seul lui est recalculé');
+    const out = await semantic.toolSearch({ path: path.join(proj, 'src'), query: 'login password' });
+    ok(out.startsWith(path.join(proj, 'src', 'auth.ts') + ':1-'), 'outil search_project : sous-dossier couvert par l’index du projet');
+    const ctx = await semantic.contextFor(proj, 'login password', 1);
+    ok(/^<project_context>/.test(ctx) && /auth\.ts/.test(ctx), 'contexte du projet pour le mode Code');
+    ok(await semantic.contextFor(path.join(ALLOWED, 'docs-inexistant'), 'x') === '', 'pas d’index : pas de contexte');
+    let refused = '';
+    try { await semantic.indexFolder(OUTSIDE); } catch (e: any) { refused = e.message; }
+    ok(/hors des dossiers autorisés/.test(refused), 'dossier hors des dossiers autorisés : indexation refusée');
+    ok(evaluate('search_project', { path: OUTSIDE, query: 'x' }, loadSettings()).allowed === false, 'search_project hors des dossiers autorisés : bloqué par la sécurité');
+    ok(evaluate('search_project', { path: proj, query: 'x' }, loadSettings()).needsConfirm === false, 'search_project : lecture seule, sans confirmation');
+    saveSettings({ embedModel: 'modele-absent' });
+    let missing = '';
+    try { await semantic.indexFolder(path.join(proj, 'src')); } catch (e: any) { missing = e.message; }
+    ok(/absent : téléchargez-le dans Modèles/.test(missing), 'modèle d’embedding absent : message clair');
+    saveSettings({ embedModel: '' });
+    ok(loadSettings().embedModel === 'nomic-embed-text', 'modèle d’embedding vide : valeur par défaut');
+    semantic.setProgressListener(() => {});
+    fs.rmSync(proj, { recursive: true, force: true });
+  }
 
   console.log('\n[Annuler toute une tâche]');
   {

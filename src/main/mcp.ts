@@ -8,6 +8,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { loadSettings } from './store';
 import { NEVER_ALLOWED, expandPath } from './security';
 import * as ghidra from './ghidra';
+import * as semantic from './semantic';
 import type { McpServerConfig, McpServerStatus, McpToolInfo } from '../shared/types';
 
 interface Conn {
@@ -177,6 +178,9 @@ const native = (name: string, description: string, properties: any, required: st
 export const NATIVE_TOOLS: McpToolInfo[] = [
   native('delete_path', `Delete a file or folder by sending it to the ${TRASH} (recoverable). Always requires user confirmation. Use this instead of shell delete commands.`,
     { path: { type: 'string', description: 'Absolute path of the file or folder to delete' } }, ['path'], false, true),
+  native('search_project', 'Find the code or text passages of a project that match a question BY MEANING (semantic search), e.g. "where is the login handled". Returns file paths, line ranges and the passages. Prefer it over start_search when you do not know exact names.',
+    { path: { type: 'string', description: 'Absolute path of the project folder (or a subfolder)' }, query: { type: 'string', description: 'What you are looking for, in plain words' }, limit: { type: 'number', description: 'Max passages (default 6)' } },
+    ['path', 'query'], true),
 ];
 
 /** Outils Ghidra : exposés seulement si une installation de Ghidra a été détectée. */
@@ -312,6 +316,7 @@ async function callGhidra(name: string, args: any): Promise<string> {
 /** Exécute réellement l'outil (après validation par security.evaluate). */
 export async function callTool(name: string, args: any): Promise<string> {
   if (name.startsWith('ghidra_')) return callGhidra(name, args);
+  if (name === 'search_project') return clip(await semantic.toolSearch(args));
   if (name === 'delete_path') {
     const p = expandPath(args.path);
     if (!fs.existsSync(p)) throw new Error(`Introuvable : ${p}`);

@@ -15,6 +15,7 @@ import * as providers from './providers';
 import * as design from './design';
 import * as sys from './system';
 import * as fsx from './fsx';
+import * as semantic from './semantic';
 import { isInsideAllowed } from './security';
 import { readJournal, undo, undoRun, housekeeping } from './journal';
 import * as winState from './window-state';
@@ -46,6 +47,7 @@ function confirm(req: ConfirmRequest, signal: AbortSignal): Promise<boolean> {
 }
 
 let designRun: AbortController | null = null;
+let indexRun: AbortController | null = null;
 let previewWin: BrowserWindow | null = null;
 
 /**
@@ -210,6 +212,11 @@ function registerIpc() {
   h('rtk:status', (force?: boolean) => rtk.status(!!force));
   h('rtk:gain', () => rtk.gain());
 
+  // Recherche par le sens dans un projet
+  h('index:status', (folder: string) => semantic.status(String(folder ?? '')));
+  h('index:build', (folder: string) => { indexRun?.abort(); indexRun = new AbortController(); return semantic.indexFolder(String(folder ?? ''), indexRun.signal); });
+  h('index:cancel', () => { indexRun?.abort(); indexRun = null; });
+
   // Journal
   h('journal:list', () => readJournal());
   h('journal:undo', (id: string) => undo(id));
@@ -358,6 +365,7 @@ else {
     registerIpc();
     housekeeping();
     mcp.setMcpChangeListener(() => send('mcp:changed', mcp.statuses()));
+    semantic.setProgressListener((e) => send('index:event', e));
     createWindow();
     mcp.startAll();
     // Détection de Ghidra en arrière-plan : décide si ses outils sont proposés à l'IA.

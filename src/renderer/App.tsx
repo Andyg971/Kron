@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Icon, type IconName } from './components/Icon';
 import { kron, modelRole } from './api';
+import { isChatModel } from './modelPick';
 import { applyTheme, loadTheme, type Theme } from './theme';
 import type { ConversationHit, ConversationSummary, McpServerStatus, OllamaModel, OllamaStatus, Settings } from '../shared/types';
 import { cleanError } from './errors';
@@ -103,7 +104,8 @@ export function App() {
 
   // Ne jamais supposer qu'un modèle est installé : si le modèle choisi n'existe pas, on prend le premier disponible.
   useEffect(() => {
-    if (models.length && !models.some((m) => m.name === model)) setModelState(models[0].name);
+    const chat = models.filter(isChatModel);
+    if (chat.length && !chat.some((m) => m.name === model)) setModelState(chat[0].name);
   }, [models]);
 
   // Préchargement du modèle sélectionné : la première question n'attend plus le chargement (~5 Go).
@@ -260,7 +262,7 @@ function TopBar({ section }: { section: Section }) {
         {settings?.autoModel && <span className="tag info" title="Kron choisit le modèle selon le mode (Paramètres → Modèle par mode). Vous pouvez quand même en choisir un autre ici.">auto</span>}
         <select className="select" value={model} onChange={(e) => setModel(e.target.value)} disabled={!models.length}>
           {!models.length && <option>{ollama.connected ? 'Aucun modèle installé' : 'Ollama hors ligne'}</option>}
-          {models.map((m) => (
+          {models.filter(isChatModel).map((m) => (
             <option key={m.name} value={m.name}>
               {m.loaded ? '● ' : '○ '}{m.name}{modelRole(m.name) ? ` — ${modelRole(m.name)}` : ''}{m.capabilities?.includes('tools') ? '' : ' (outils : mode texte)'}
             </option>

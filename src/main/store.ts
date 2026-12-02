@@ -59,6 +59,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ghidraTimeoutSec: 900,
   useRtk: true,
   rtkCommands: [...RTK_DEFAULT_COMMANDS],
+  embedModel: 'nomic-embed-text',
 };
 
 /** N'accepte qu'une URL Ollama locale : les fichiers ne doivent jamais partir vers un service externe. */
@@ -123,6 +124,7 @@ export function saveSettings(patch: Partial<Settings>): Settings {
   s.ghidraMaxFunctions = Math.max(1, Math.min(2000, Math.round(s.ghidraMaxFunctions || 300)));
   s.ghidraTimeoutSec = Math.max(60, Math.min(7200, Math.round(s.ghidraTimeoutSec || 900)));
   s.rtkCommands = Array.from(new Set((s.rtkCommands || []).map((c) => String(c).trim()).filter(Boolean))).slice(0, 100);
+  s.embedModel = String(s.embedModel || '').trim() || DEFAULT_SETTINGS.embedModel;
   s.accessMode = 'modify'; // toujours en mode Modification (plus de lecture seule)
   cached = s;
   fs.writeFileSync(path.join(ensureDir(dataDir()), 'settings.json'), JSON.stringify(s, null, 2));
