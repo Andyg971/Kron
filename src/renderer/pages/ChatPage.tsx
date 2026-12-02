@@ -380,7 +380,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
             <textarea
               ref={taRef}
               value={input}
-              placeholder={mode === 'code' ? 'Décrivez la tâche sur le projet… (Markdown accepté)' : 'Demandez quelque chose à votre IA locale… (Markdown accepté)'}
+              placeholder={mode === 'code' ? 'Décrivez la tâche sur le projet… (Markdown accepté)' : 'Écrivez à Kron… (Markdown accepté)'}
               onChange={(e) => { setInput(e.target.value); setSlashIdx(0); setSlashOff(false); }}
               onKeyDown={(e) => {
                 if (slashList.length) {

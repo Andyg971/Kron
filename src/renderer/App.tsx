@@ -148,8 +148,8 @@ export function App() {
           <div className="brand">
             <div className="brand-mark">K</div>
             <div>
-              <div className="brand-name">Kron<span>Ai</span></div>
-              <div className="brand-sub">IA locale · Ollama + MCP</div>
+              <div className="brand-name">Kron</div>
+              <div className="brand-sub">Interface locale · Ollama + MCP</div>
             </div>
           </div>
           <nav className="nav">
