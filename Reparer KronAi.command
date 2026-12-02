@@ -1,6 +1,6 @@
 #!/bin/sh
 # ============================================================
-#  KronAi — réparation et mise à jour complète (macOS)
+#  Kron — réparation et mise à jour complète (macOS)
 #  Double-cliquez sur ce fichier. Rien n'est supprimé en dehors
 #  du dossier KronAi, et aucune configuration système n'est touchée.
 # ============================================================
@@ -13,7 +13,7 @@ err()   { printf "  ${R}✘${Z} %s\n" "$1"; }
 step()  { printf "\n${C}${B}== %s ==${Z}\n" "$1"; }
 fin()   { printf "\nAppuyez sur Entrée pour fermer cette fenêtre."; read -r _; exit "${1:-0}"; }
 
-printf "${B}KronAi — réparation macOS${Z}\n"
+printf "${B}Kron — réparation macOS${Z}\n"
 
 # ---------- 0. Dossier du projet ----------
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -52,7 +52,7 @@ fi
 step "Mise à jour du code depuis GitHub"
 if [ -d "$DIR/.git" ]; then
   if [ -n "$(git -C "$DIR" status --porcelain)" ]; then
-    git -C "$DIR" stash push -u -m "avant réparation KronAi" >/dev/null 2>&1 \
+    git -C "$DIR" stash push -u -m "avant réparation Kron" >/dev/null 2>&1 \
       && warn "Vos modifications locales ont été mises de côté (git stash pop pour les récupérer)"
   fi
   if git -C "$DIR" pull --ff-only 2>/dev/null; then
@@ -90,11 +90,11 @@ fi
 step "Test de Desktop Commander"
 LOG="$DIR/diagnostic-mcp.log"
 {
-  echo "=== KronAi diagnostic MCP — $(date) ==="
+  echo "=== Kron diagnostic MCP — $(date) ==="
   echo "macOS $(sw_vers -productVersion) $(uname -m)"
   echo "node $(node -v) / npm $(npm -v)"
   echo "electron $(node -p "require('$DIR/package.json').devDependencies.electron" 2>/dev/null)"
-  echo "--- lancement de Desktop Commander comme KronAi le fait ---"
+  echo "--- lancement de Desktop Commander comme Kron le fait ---"
   ELECTRON_RUN_AS_NODE=1 DESKTOP_COMMANDER_DISABLE_TELEMETRY=1 \
     "$DIR/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron" \
     "$DIR/node_modules/@wonderwhy-er/desktop-commander/dist/index.js" </dev/null 2>&1 &
@@ -177,9 +177,9 @@ else
   fi
 fi
 
-# ---------- 6. Enregistrer le chemin dans KronAi ----------
+# ---------- 6. Enregistrer le chemin dans Kron ----------
 if [ -n "$GHIDRA" ]; then
-  step "Configuration de KronAi"
+  step "Configuration de Kron"
   SETTINGS="$HOME/Library/Application Support/KronAi/settings.json"
   mkdir -p "$(dirname "$SETTINGS")"
   GHIDRA="$GHIDRA" SETTINGS="$SETTINGS" node -e '
@@ -189,7 +189,7 @@ if [ -n "$GHIDRA" ]; then
     try { s = JSON.parse(fs.readFileSync(f, "utf8")); } catch {}
     s.ghidraPath = process.env.GHIDRA;
     fs.writeFileSync(f, JSON.stringify(s, null, 2));
-  ' && ok "Chemin de Ghidra enregistré dans KronAi" || err "Écriture des réglages impossible"
+  ' && ok "Chemin de Ghidra enregistré dans Kron" || err "Écriture des réglages impossible"
 fi
 
 # ---------- 7. Ollama ----------
@@ -200,11 +200,11 @@ elif [ -d /Applications/Ollama.app ]; then
   warn "Ollama installé mais arrêté — démarrage…"
   open -a Ollama && sleep 4 && ok "Ollama lancé"
 else
-  warn "Ollama absent : KronAi vous proposera de l'installer au démarrage."
+  warn "Ollama absent : Kron vous proposera de l'installer au démarrage."
 fi
 
 # ---------- 8. Lancement ----------
-step "Lancement de KronAi"
+step "Lancement de Kron"
 printf "  Compilation puis ouverture…\n\n"
 cd "$DIR" || fin 1
 npm start

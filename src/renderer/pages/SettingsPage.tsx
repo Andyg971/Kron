@@ -90,7 +90,7 @@ export function SettingsPage() {
       <div className="card" style={{ marginBottom: 14 }}>
         <h3>Modèle par mode</h3>
         <div className="row" style={{ marginBottom: 10 }}>
-          <div style={{ flex: 1 }}><b>Choisir automatiquement le modèle selon le mode</b><div className="small muted">Le bon modèle est chargé quand vous changez de mode. Si un modèle n’est pas installé, KronAi prend le plus proche.</div></div>
+          <div style={{ flex: 1 }}><b>Choisir automatiquement le modèle selon le mode</b><div className="small muted">Le bon modèle est chargé quand vous changez de mode. Si un modèle n’est pas installé, Kron prend le plus proche.</div></div>
           <Toggle checked={settings.autoModel} onChange={(v) => saveSettings({ autoModel: v })} />
         </div>
         <div className="grid g2" style={{ opacity: settings.autoModel ? 1 : 0.5 }}>
@@ -137,7 +137,7 @@ export function SettingsPage() {
       <div className="card" style={{ marginBottom: 14 }}>
         <h3>Ghidra (reverse engineering)</h3>
         <div className="small muted" style={{ marginBottom: 10 }}>
-          KronAi décompile les binaires avec <span className="mono">support/analyzeHeadless</span>, l’outil en ligne de commande fourni avec Ghidra.
+          Kron décompile les binaires avec <span className="mono">support/analyzeHeadless</span>, l’outil en ligne de commande fourni avec Ghidra.
           Laissez le champ vide pour une détection automatique. Ghidra a besoin d’un <b>JDK récent</b> (JDK 25 pour Ghidra 12).
         </div>
         <GhidraSetup onDone={async () => { await saveSettings({}); setGh(await kron.ghidra.status(true)); }} />
@@ -190,7 +190,7 @@ export function SettingsPage() {
             <Toggle checked={s.enabled} onChange={(v) => saveSettings({ mcpServers: settings.mcpServers.map((x) => (x.id === s.id ? { ...x, enabled: v } : x)) })} />
             <div style={{ flex: 1 }}>
               <b>{s.name}</b> <span className="tag">{s.kind === 'bundled-desktop-commander' ? 'intégré' : 'personnalisé'}</span>
-              <div className="small muted mono">{s.kind === 'bundled-desktop-commander' ? '@wonderwhy-er/desktop-commander (inclus dans KronAi, télémétrie coupée)' : `${s.command} ${(s.args || []).join(' ')}`}</div>
+              <div className="small muted mono">{s.kind === 'bundled-desktop-commander' ? '@wonderwhy-er/desktop-commander (inclus dans Kron, télémétrie coupée)' : `${s.command} ${(s.args || []).join(' ')}`}</div>
             </div>
             {s.kind === 'custom' && <button className="btn sm ghost" onClick={() => saveSettings({ mcpServers: settings.mcpServers.filter((x) => x.id !== s.id) })}>Retirer</button>}
           </div>
@@ -209,7 +209,7 @@ export function SettingsPage() {
 
       <div className="card">
         <h3>À propos</h3>
-        <div className="small muted">KronAi {info?.version} · AppMaker Studio · Données : <span className="mono">{info?.userData}</span></div>
+        <div className="small muted">Kron {info?.version} · AppMaker Studio · Données : <span className="mono">{info?.userData}</span></div>
         <div className="small muted">Aucune donnée n’est envoyée hors de votre ordinateur. Ollama est forcé sur localhost, aucun serveur réseau n’est ouvert, et les serveurs MCP communiquent en stdio.</div>
       </div>
     </div>

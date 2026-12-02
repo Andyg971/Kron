@@ -1,5 +1,5 @@
 #!/bin/sh
-# KronAi — diagnostic de l'environnement macOS / Linux.
+# Kron — diagnostic de l'environnement macOS / Linux.
 # Lecture seule : ce script ne modifie AUCUNE configuration (Ollama, Desktop Commander, Claude Code).
 # Lancement :  sh scripts/diagnostic.sh
 
@@ -20,7 +20,7 @@ else
   ok "CPU : $(nproc 2>/dev/null || echo '?') threads"
 fi
 
-title "Node.js (nécessaire pour installer et lancer KronAi)"
+title "Node.js (nécessaire pour installer et lancer Kron)"
 if command -v node >/dev/null 2>&1; then
   v=$(node -v)
   maj=$(echo "$v" | sed 's/^v\([0-9]*\).*/\1/')
@@ -67,7 +67,7 @@ else
   warn "Ghidra introuvable — facultatif. Renseignez son dossier dans Paramètres → Ghidra."
 fi
 
-title "Dossier de données KronAi (lecture seule)"
+title "Dossier de données Kron (lecture seule)"
 APPDIR="$HOME/Library/Application Support/KronAi"
 [ "$(uname)" = "Darwin" ] || APPDIR="$HOME/.config/KronAi"
 if [ -d "$APPDIR" ]; then

@@ -1,5 +1,5 @@
 // Installation guidée de Ghidra et du JDK qu'il exige. Rien ne démarre sans un clic ET une confirmation native.
-// Les adresses et commandes sont des constantes de KronAi : jamais fournies par un modèle ni par un fichier.
+// Les adresses et commandes sont des constantes de Kron : jamais fournies par un modèle ni par un fichier.
 import { dialog } from 'electron';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -69,7 +69,7 @@ function assertHost(u: string) {
 /** Dernière version publique de Ghidra : archive « _PUBLIC_AAAAMMJJ.zip » et son empreinte SHA-256 si GitHub la fournit. */
 export async function latestGhidra(apiUrl = GHIDRA_API): Promise<Asset> {
   assertHost(apiUrl);
-  const res = await fetch(apiUrl, { headers: { 'User-Agent': 'KronAi', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) });
+  const res = await fetch(apiUrl, { headers: { 'User-Agent': 'Kron', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error(`GitHub a répondu ${res.status} en cherchant la dernière version de Ghidra.`);
   const rel: any = await res.json();
   const a = (rel.assets || []).find((x: any) => /_PUBLIC_\d{8}\.zip$/.test(x.name));
@@ -83,7 +83,7 @@ export async function downloadAndExtract(asset: Asset, destRoot: string, emit: E
   fs.mkdirSync(destRoot, { recursive: true });
   const zip = path.join(destRoot, asset.name + '.part');
   emit({ type: 'log', text: `Téléchargement de ${asset.name} (${(asset.size / 1e6).toFixed(0)} Mo)…` });
-  const res = await fetch(asset.url, { headers: { 'User-Agent': 'KronAi' }, signal });
+  const res = await fetch(asset.url, { headers: { 'User-Agent': 'Kron' }, signal });
   if (!res.ok || !res.body) throw new Error(`Téléchargement refusé (HTTP ${res.status}).`);
   const total = Number(res.headers.get('content-length')) || asset.size || 0;
   const hash = crypto.createHash('sha256');
@@ -162,7 +162,7 @@ export async function install(emit: Emit): Promise<{ ok: boolean; detail: string
   const r = await dialog.showMessageBox({
     type: 'warning', buttons: ['Installer', 'Annuler'], defaultId: 0, cancelId: 1,
     title: 'Installer Ghidra et Java',
-    message: 'KronAi va installer les outils nécessaires au reverse engineering.',
+    message: 'Kron va installer les outils nécessaires au reverse engineering.',
     detail: steps.join('\n\n') + '\n\nRien d’autre ne sera modifié sur votre ordinateur.',
   });
   if (r.response !== 0) return { ok: false, detail: 'Installation annulée.' };
@@ -188,7 +188,7 @@ export async function install(emit: Emit): Promise<{ ok: boolean; detail: string
     const fin = await ghidra.detect(true);
     return fin.found && fin.java && fin.javaOk !== false
       ? { ok: true, detail: `Ghidra ${fin.version || ''} et Java ${fin.java} sont prêts.` }
-      : { ok: true, detail: 'Installation terminée, mais Java n’est pas encore détecté : relancez KronAi puis cliquez sur « Revérifier ».' };
+      : { ok: true, detail: 'Installation terminée, mais Java n’est pas encore détecté : relancez Kron puis cliquez sur « Revérifier ».' };
   } catch (e: any) {
     return { ok: false, detail: e?.name === 'AbortError' ? 'Installation annulée.' : `Échec : ${e?.message || e}` };
   } finally {

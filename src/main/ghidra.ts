@@ -1,6 +1,6 @@
 // Intégration Ghidra : décompilation réelle d'un binaire via « analyzeHeadless »,
 // l'analyseur en ligne de commande livré avec Ghidra (dossier support/).
-// Aucune API n'est inventée : on lance l'outil officiel avec un script Ghidra fourni par KronAi.
+// Aucune API n'est inventée : on lance l'outil officiel avec un script Ghidra fourni par Kron.
 import { app } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,16 +11,16 @@ import { expandPath, isInsideAllowed } from './security';
 import type { GhidraAnalysis, GhidraEvent, GhidraFunction, GhidraStatus } from '../shared/types';
 
 /** Script Ghidra (Java) écrit sur disque à chaque analyse. Ghidra le compile lui-même. */
-const SCRIPT_NAME = 'KronAiExport.java';
-export const SCRIPT_SOURCE = `// Généré par KronAi — exporte fonctions, chaînes et décompilation d'un programme.
-//@category KronAi
+const SCRIPT_NAME = 'KronExport.java';
+export const SCRIPT_SOURCE = `// Généré par Kron — exporte fonctions, chaînes et décompilation d'un programme.
+//@category Kron
 import java.io.*;
 import java.util.*;
 import ghidra.app.script.GhidraScript;
 import ghidra.app.decompiler.*;
 import ghidra.program.model.listing.*;
 
-public class KronAiExport extends GhidraScript {
+public class KronExport extends GhidraScript {
 
   private static String esc(String s) {
     if (s == null) return "";
@@ -459,7 +459,7 @@ export async function analyze(opts: AnalyzeOptions, emit: (e: GhidraEvent) => vo
   const timeoutSec = Math.max(60, Math.min(7200, opts.timeoutSec ?? s.ghidraTimeoutSec ?? 900));
 
   const args = [
-    work, 'KronAiTmp',
+    work, 'KronTmp',
     '-import', binary,
     '-scriptPath', scriptDir,
     '-postScript', SCRIPT_NAME, outFile, String(maxFun), '1500000',
@@ -508,7 +508,7 @@ export async function analyze(opts: AnalyzeOptions, emit: (e: GhidraEvent) => vo
       if (prog) step(`Décompilation ${prog[1]}/${prog[2]} fonctions`, Number(prog[1]) / Math.max(1, Number(prog[2])));
       else if (/ANALYZING|Analyzing/.test(line)) step('Analyse du binaire par Ghidra (étape la plus longue)…');
       else if (/REPORT: Import succeeded|Packed database/i.test(line)) step('Binaire importé, analyse en cours…');
-      else if (/Running script: KronAiExport/i.test(line)) step(`Décompilation (jusqu’à ${total} fonctions)…`);
+      else if (/Running script: KronExport/i.test(line)) step(`Décompilation (jusqu’à ${total} fonctions)…`);
     };
     let buf = '';
     const feed = (d: Buffer) => {

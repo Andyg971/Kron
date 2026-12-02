@@ -7,7 +7,7 @@ export interface McpServerConfig {
   id: string;            // identifiant court, ex. "desktop-commander", "ghidra"
   name: string;
   enabled: boolean;
-  /** "bundled" = Desktop Commander embarqué dans KronAi ; "custom" = commande personnalisée */
+  /** "bundled" = Desktop Commander embarqué dans Kron ; "custom" = commande personnalisée */
   kind: 'bundled-desktop-commander' | 'custom';
   command?: string;
   args?: string[];
@@ -82,7 +82,7 @@ export interface McpToolInfo {
   destructive: boolean;
   openWorld: boolean;
   exposed: boolean;
-  native?: boolean;    // outil interne KronAi
+  native?: boolean;    // outil interne Kron
 }
 
 export interface McpServerStatus {

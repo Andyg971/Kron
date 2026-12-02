@@ -1,7 +1,7 @@
 {
   "name": "kronai",
   "version": "1.9.2",
-  "description": "KronAi — assistant IA local (Ollama + MCP Desktop Commander + Ghidra)",
+  "description": "Kron — interface locale pour Ollama (Ollama + MCP Desktop Commander + Ghidra)",
   "main": "dist/main.cjs",
   "scripts": {
     "build:main": "node scripts/build-main.mjs",
@@ -45,11 +45,11 @@
     "wait-on": "^9.5.1",
     "zod": "^4.6.7"
   },
-  "productName": "KronAi",
+  "productName": "Kron",
   "private": true,
   "build": {
     "appId": "fr.appmakerstudio.kronai",
-    "productName": "KronAi",
+    "productName": "Kron",
     "directories": {
       "output": "release"
     },
@@ -69,8 +69,8 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "shortcutName": "KronAi",
-      "artifactName": "Installer-KronAi.${ext}"
+      "shortcutName": "Kron",
+      "artifactName": "Installer-Kron.${ext}"
     },
     "mac": {
       "target": [
@@ -96,8 +96,8 @@
       }
     },
     "dmg": {
-      "title": "KronAi ${version}",
-      "artifactName": "KronAi-${version}-arm64.dmg"
+      "title": "Kron ${version}",
+      "artifactName": "Kron-${version}-arm64.dmg"
     },
     "asar": false,
     "afterPack": "scripts/after-pack.cjs"

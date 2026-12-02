@@ -1,6 +1,6 @@
 // Intégration de rtk (« Rust Token Killer », github.com/rtk-ai/rtk) : un petit programme en ligne de commande qui
 // condense la sortie de certaines commandes (git, tests, docker…) avant qu'elle n'arrive dans le contexte du modèle.
-// KronAi ne l'installe jamais et ne touche à aucune configuration d'agent (pas de « rtk init ») : il le détecte,
+// Kron ne l'installe jamais et ne touche à aucune configuration d'agent (pas de « rtk init ») : il le détecte,
 // puis préfixe par « rtk » uniquement les commandes simples de la liste des réglages.
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
@@ -42,7 +42,7 @@ export async function status(force = false): Promise<RtkStatus> {
     const g = v.ok ? await run(file, ['gain']) : { ok: false, out: '' };
     st = {
       found: true, path: file, version: v.ok ? v.out.split(/\r?\n/)[0].trim() : undefined, verified: v.ok && g.ok,
-      note: !v.ok ? 'rtk ne répond pas.' : !g.ok ? 'Cet « rtk » ne répond pas à « rtk gain » : c’est probablement l’outil homonyme « Rust Type Kit ». KronAi ne l’utilisera pas.' : undefined,
+      note: !v.ok ? 'rtk ne répond pas.' : !g.ok ? 'Cet « rtk » ne répond pas à « rtk gain » : c’est probablement l’outil homonyme « Rust Type Kit ». Kron ne l’utilisera pas.' : undefined,
     };
   }
   cache = { at: Date.now(), st };

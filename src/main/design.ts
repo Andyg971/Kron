@@ -268,7 +268,7 @@ export async function generate(req: DesignRequest, signal: AbortSignal, ev: Gene
     else throw e;
   }
   if (arrêté && !raw.trim()) return { code: '', removed: [], raw: '', aborted: true };
-  if (!raw.trim()) throw new Error('Le modèle n’a rien renvoyé. S’il s’agit d’un modèle qui raisonne, relancez : KronAi coupe désormais le raisonnement pour le Design.');
+  if (!raw.trim()) throw new Error('Le modèle n’a rien renvoyé. S’il s’agit d’un modèle qui raisonne, relancez : Kron coupe désormais le raisonnement pour le Design.');
   const code = extractCode(raw, req.kind);
   if (req.kind !== 'svg' && !aDuContenu(code)) {
     throw new Error(

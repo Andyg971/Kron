@@ -60,8 +60,8 @@ export function OllamaSetup() {
         {st && !st.installed && (
           <>
             <p style={{ marginTop: 0 }}>
-              KronAi a besoin d’<b>Ollama</b> pour faire tourner les modèles d’IA sur votre machine. Il est gratuit, fonctionne 100 % hors ligne,
-              et c’est lui qui exécute les modèles ; KronAi ne télécharge rien d’autre.
+              Kron a besoin d’<b>Ollama</b> pour faire tourner les modèles d’IA sur votre machine. Il est gratuit, fonctionne 100 % hors ligne,
+              et c’est lui qui exécute les modèles ; Kron ne télécharge rien d’autre.
             </p>
             <div className="row wrap">
               {inst?.available && (
@@ -102,8 +102,8 @@ export function OllamaSetup() {
             </div>
             <p className="small muted" style={{ marginBottom: 0 }}>
               {st.platform === 'win32'
-                ? 'KronAi lance l’application Ollama (icône près de l’horloge). Vous pouvez aussi la démarrer depuis le menu Démarrer.'
-                : 'KronAi lance l’application Ollama. Vous pouvez aussi l’ouvrir depuis le Launchpad.'}
+                ? 'Kron lance l’application Ollama (icône près de l’horloge). Vous pouvez aussi la démarrer depuis le menu Démarrer.'
+                : 'Kron lance l’application Ollama. Vous pouvez aussi l’ouvrir depuis le Launchpad.'}
             </p>
           </>
         )}

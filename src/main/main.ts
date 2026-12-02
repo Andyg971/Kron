@@ -20,6 +20,9 @@ import { readJournal, undo, housekeeping } from './journal';
 import * as winState from './window-state';
 import { loadSettings, saveSettings, listConversations, getConversation, deleteConversation, saveConversation } from './store';
 import type { ConfirmRequest, Settings } from '../shared/types';
+// Le nom affiché passe à « Kron » ; le dossier de données reste « KronAi » pour ne perdre ni conversations ni réglages.
+app.setPath('userData', path.join(app.getPath('appData'), 'KronAi'));
+
 
 let win: BrowserWindow | null = null;
 let quitting = false;
@@ -83,7 +86,7 @@ function createWindow() {
     minHeight: winState.MIN.height,
     show: false, // affichée une fois la taille restaurée : pas de fenêtre qui saute au démarrage
     backgroundColor: '#0d0f14',
-    title: 'KronAi',
+    title: 'Kron',
     autoHideMenuBar: true,
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
@@ -311,7 +314,7 @@ function registerIpc() {
     previewWin = new BrowserWindow({
       width: w,
       height: Math.max(480, Math.round(w * 0.72)),
-      title: 'Aperçu — KronAi',
+      title: 'Aperçu — Kron',
       backgroundColor: '#ffffff',
       autoHideMenuBar: true,
       webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true, javascript: false },

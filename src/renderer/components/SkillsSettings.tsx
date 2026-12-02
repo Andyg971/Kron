@@ -52,7 +52,7 @@ export function SkillsSettings() {
         <h3>Skills (commandes « / »)</h3>
         <p className="small muted" style={{ marginTop: 0 }}>
           Tapez <span className="mono">/</span> dans le chat pour activer un skill. Il ajoute quelques lignes au prompt de la conversation, rien d’autre.
-          Exemple : <span className="mono">/caveman ultra</span> ; <span className="mono">/caveman off</span> pour l’arrêter. Idée du mode caveman : projet JuliusBrussee/caveman (texte du prompt propre à KronAi).
+          Exemple : <span className="mono">/caveman ultra</span> ; <span className="mono">/caveman off</span> pour l’arrêter. Idée du mode caveman : projet JuliusBrussee/caveman (texte du prompt propre à Kron).
         </p>
         {skills.map((s) => (
           <div key={s.id} className="row" style={{ padding: '7px 0', borderBottom: '1px solid var(--line)' }}>
@@ -83,7 +83,7 @@ export function SkillsSettings() {
         <h3>rtk : sorties de commandes plus courtes</h3>
         <p className="small muted" style={{ marginTop: 0 }}>
           <b>rtk</b> (Rust Token Killer) condense la sortie de commandes comme <span className="mono">git status</span> ou les tests avant qu’elle n’entre dans le contexte du modèle.
-          Utile avec un petit contexte local. KronAi ne l’installe pas et ne lance jamais <span className="mono">rtk init</span> (qui modifierait la configuration de vos autres agents).
+          Utile avec un petit contexte local. Kron ne l’installe pas et ne lance jamais <span className="mono">rtk init</span> (qui modifierait la configuration de vos autres agents).
         </p>
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
           {rtk?.verified ? <span className="tag ok">rtk {rtk.version?.replace(/^rtk\s*/i, '') || ''} détecté</span>
@@ -120,7 +120,7 @@ export function SkillsSettings() {
                 <button className="btn sm ghost" onClick={() => copy(i.cmd)}>Copier</button>
               </div>
             ))}
-            <div className="small muted" style={{ marginTop: 6 }}>Un autre outil nommé « rtk » (Rust Type Kit) existe : KronAi vérifie que <span className="mono">rtk gain</span> répond avant de l’utiliser.</div>
+            <div className="small muted" style={{ marginTop: 6 }}>Un autre outil nommé « rtk » (Rust Type Kit) existe : Kron vérifie que <span className="mono">rtk gain</span> répond avant de l’utiliser.</div>
           </div>
         )}
       </div>

@@ -28,7 +28,7 @@ function pickAsset(assets: { name: string; browser_download_url: string }[]): st
 export async function check(api = RELEASES_API, current = app.getVersion()): Promise<UpdateInfo> {
   const base: UpdateInfo = { current, available: false };
   try {
-    const res = await fetch(api, { headers: { 'User-Agent': 'KronAi', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) });
+    const res = await fetch(api, { headers: { 'User-Agent': 'Kron', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) });
     if (!res.ok) return { ...base, error: res.status === 404 ? undefined : `GitHub a répondu ${res.status}` };
     const rel: any = await res.json();
     if (rel.draft || rel.prerelease) return base;
@@ -36,12 +36,12 @@ export async function check(api = RELEASES_API, current = app.getVersion()): Pro
     if (!latest) return base;
     return { current, latest, available: isNewer(latest, current), url: rel.html_url || RELEASES_PAGE, download: pickAsset(rel.assets || []), name: rel.name || undefined };
   } catch (e: any) {
-    // Hors ligne : silencieux, KronAi fonctionne sans Internet.
+    // Hors ligne : silencieux, Kron fonctionne sans Internet.
     return { ...base, error: String(e?.message || e) };
   }
 }
 
-/** N'ouvre que les pages du dépôt KronAi. */
+/** N'ouvre que les pages du dépôt Kron. */
 export function open(url: string) {
   if (/^https:\/\/github\.com\/Andyg971\/KronAi\//.test(url)) return shell.openExternal(url);
 }

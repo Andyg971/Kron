@@ -39,7 +39,7 @@ export function systemPrompt(mode: ChatMode, conv: Conversation, nativeTools: bo
   const s = loadSettings();
   // Prompt volontairement court : sur CPU, chaque token du prompt coûte du temps avant la première réponse.
   const lines = [
-    `You are KronAi, a local assistant on the user's ${OS_NAME} computer (home: ${os.homedir()}). Today: ${new Date().toISOString().slice(0, 10)}.`,
+    `You are Kron, a local assistant on the user's ${OS_NAME} computer (home: ${os.homedir()}). Today: ${new Date().toISOString().slice(0, 10)}.`,
     'Answer in the user\'s language (French by default), in Markdown. Be concise. Always tag fenced code blocks with their language (```js, ```python, ```bash…).',
   ];
   const skills = skillPrompt(conv.skills);

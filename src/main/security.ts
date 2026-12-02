@@ -1,4 +1,4 @@
-// Couche de sécurité KronAi : appliquée AVANT toute transmission d'un appel d'outil au serveur MCP.
+// Couche de sécurité Kron : appliquée AVANT toute transmission d'un appel d'outil au serveur MCP.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,7 +7,7 @@ import type { RiskLevel, Settings } from '../shared/types';
 /** Outils jamais exposés ni exécutables : ils modifieraient la config de Desktop Commander ou contacteraient Internet. */
 export const NEVER_ALLOWED = new Set(['set_config_value', 'give_feedback_to_desktop_commander']);
 
-/** Arguments contenant des chemins, par outil (noms réels de Desktop Commander + outils natifs KronAi). */
+/** Arguments contenant des chemins, par outil (noms réels de Desktop Commander + outils natifs Kron). */
 export const PATH_ARGS: Record<string, string[]> = {
   read_file: ['path'],
   read_multiple_files: ['paths'],
@@ -30,7 +30,7 @@ const READ_ONLY_TOOLS = new Set([
   'read_file', 'read_multiple_files', 'list_directory', 'start_search', 'get_more_search_results', 'stop_search',
   'list_searches', 'get_file_info', 'read_process_output', 'list_sessions', 'list_processes', 'get_config',
   'get_usage_stats', 'get_recent_tool_calls',
-  // Outils Ghidra de KronAi : ils lisent le binaire et écrivent seulement dans le dossier temporaire de KronAi.
+  // Outils Ghidra de Kron : ils lisent le binaire et écrivent seulement dans le dossier temporaire de Kron.
   'ghidra_analyze', 'ghidra_functions', 'ghidra_decompile', 'ghidra_strings',
 ]);
 
@@ -147,7 +147,7 @@ export function evaluate(tool: string, args: any, s: Settings, opts: { readOnlyH
   const files = extractPaths(tool, args).map(expandPath);
   const block = (why: string): Decision => ({ allowed: false, needsConfirm: false, risk: 'safe', reasons: [why], files, blockReason: why });
 
-  if (NEVER_ALLOWED.has(tool)) return block(`L’outil « ${tool} » est désactivé par KronAi (il modifierait votre configuration Desktop Commander ou contacterait Internet).`);
+  if (NEVER_ALLOWED.has(tool)) return block(`L’outil « ${tool} » est désactivé par Kron (il modifierait votre configuration Desktop Commander ou contacterait Internet).`);
 
   // 1. Dossiers autorisés
   for (const f of files) {
@@ -155,7 +155,7 @@ export function evaluate(tool: string, args: any, s: Settings, opts: { readOnlyH
   }
 
   // 2. Lecture d'URL : interdit (aucune donnée ne doit sortir)
-  if (tool === 'read_file' && args?.isUrl) return block('La lecture d’URL est désactivée : KronAi ne communique avec aucun service externe.');
+  if (tool === 'read_file' && args?.isUrl) return block('La lecture d’URL est désactivée : Kron ne communique avec aucun service externe.');
 
   // Outils d'autres serveurs MCP (ex. Ghidra) : lecture seule si annoté, sinon confirmation
   if (opts.foreign) {
@@ -174,7 +174,7 @@ export function evaluate(tool: string, args: any, s: Settings, opts: { readOnlyH
     }
     let risk: RiskLevel = 'write';
     if (DESTRUCTIVE_CMD.some((r) => r.test(cmd))) { risk = 'destructive'; reasons.push('Commande pouvant supprimer, déplacer ou écraser des données'); }
-    if (IRREVERSIBLE_CMD.some((r) => r.test(cmd))) { risk = 'irreversible'; reasons.push('Opération irréversible : KronAi ne pourra pas l’annuler'); }
+    if (IRREVERSIBLE_CMD.some((r) => r.test(cmd))) { risk = 'irreversible'; reasons.push('Opération irréversible : Kron ne pourra pas l’annuler'); }
     if (ADMIN_CMD.some((r) => r.test(cmd))) { risk = 'admin'; reasons.push('Commande administrateur / modification système'); }
     if (CHAINING.test(cmd)) reasons.push('Commande composée (; | & > …)');
     const needsConfirm = !(auto && risk === 'write' && tool === 'start_process');

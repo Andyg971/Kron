@@ -43,7 +43,7 @@ export function McpPage() {
   return (
     <div className="page">
       <h2>Outils MCP</h2>
-      <p className="lead">KronAi lance lui-même les serveurs MCP en local (stdio, aucun port réseau ouvert), indépendamment de Claude Code.</p>
+      <p className="lead">Kron lance lui-même les serveurs MCP en local (stdio, aucun port réseau ouvert), indépendamment de Claude Code.</p>
 
       <div className="grid g2" style={{ marginBottom: 14 }}>
         {mcp.map((s) => (
@@ -86,7 +86,7 @@ export function McpPage() {
                 <tr key={t.name}>
                   <td><label className="switch"><input type="checkbox" checked={t.exposed} onChange={() => toggle(t)} /><span /></label></td>
                   <td className="mono">{t.name}</td>
-                  <td className="small muted">{t.native ? 'KronAi' : t.server}</td>
+                  <td className="small muted">{t.native ? 'Kron' : t.server}</td>
                   <td>{t.readOnly ? <span className="tag ok">lecture</span> : <span className="tag warn">modification</span>}</td>
                   <td className="small muted" style={{ maxWidth: 420 }}>{t.description.replace(/\s+/g, ' ').slice(0, 160)}{t.description.length > 160 ? '…' : ''}</td>
                 </tr>

@@ -85,7 +85,7 @@ function MessageView({ m, streaming, onJump }: { m: ChatMessage; streaming: bool
     <div className="msg assistant" data-mid={m.id} data-role="assistant">
       <div className="avatar">K</div>
       <div className="msg-body">
-        <div className="msg-head">{m.model || 'KronAi'}{m.aborted && <span className="tag warn">interrompu</span>}</div>
+        <div className="msg-head">{m.model || 'Kron'}{m.aborted && <span className="tag warn">interrompu</span>}</div>
         {m.thinking && (
           <details className="thinking" open={streaming && !m.content}>
             <summary>Réflexion du modèle</summary>
@@ -314,7 +314,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
             <p className="muted">
               {model ? <>Modèle : <b>{model}</b>. </> : null}
               {mode === 'chat' && chatMode === 'fast' ? 'Mode Rapide : réponse directe sans accès aux fichiers. Passez en Agent pour que l’IA agisse sur votre PC.' : mode === 'chat' && chatMode === 'reason' ? 'Mode Raisonnement : réflexion pas à pas, sans accès aux fichiers.' : dcOk ? `L’IA peut agir sur vos fichiers en mode ${settings?.accessMode === 'modify' ? 'modification' : 'lecture seule'}, dans les dossiers autorisés.` : 'Desktop Commander n’est pas connecté : l’IA répondra sans accès à vos fichiers.'}
-              {caps.length > 0 && !caps.includes('tools') && ' Ce modèle n’a pas de tool calling natif : KronAi utilise un protocole texte, moins fiable.'}
+              {caps.length > 0 && !caps.includes('tools') && ' Ce modèle n’a pas de tool calling natif : Kron utilise un protocole texte, moins fiable.'}
             </p>
             {mode === 'code' && (
               <div className="row" style={{ justifyContent: 'center', marginTop: 14 }}>

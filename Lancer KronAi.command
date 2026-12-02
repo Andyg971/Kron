@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lance KronAi sur macOS depuis les sources.
+# Lance Kron sur macOS depuis les sources.
 # La fenêtre du Terminal se ferme dès que l'application est ouverte.
 # Double-cliquez sur ce fichier. Si macOS refuse, exécutez une fois :
 #   chmod +x "Lancer KronAi.command"
@@ -27,7 +27,7 @@ fi
 echo "Compilation…"
 npm run build || fail "Échec de la compilation."
 
-echo "Ouverture de KronAi…"
+echo "Ouverture de Kron…"
 ELECTRON="node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
 [ -x "$ELECTRON" ] || fail "Electron est introuvable dans node_modules."
 # Détaché du Terminal : fermer la fenêtre n'arrête pas l'application.

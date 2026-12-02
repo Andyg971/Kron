@@ -1,7 +1,7 @@
 @echo off
-REM Lance KronAi depuis les sources. La fenetre noire se ferme des que l'application s'ouvre.
+REM Lance Kron depuis les sources. La fenetre noire se ferme des que l'application s'ouvre.
 cd /d "%~dp0"
-title Demarrage de KronAi
+title Demarrage de Kron
 
 if not exist node_modules (
   echo Premiere utilisation : installation des dependances, cela peut prendre quelques minutes...
@@ -13,7 +13,7 @@ echo Compilation...
 call npm run build || goto :err
 
 REM Electron est une application graphique : lance sans console, puis cette fenetre se ferme.
-echo Ouverture de KronAi...
+echo Ouverture de Kron...
 if not exist "node_modules\electron\dist\electron.exe" (
   echo Le moteur Electron est introuvable.
   goto :err

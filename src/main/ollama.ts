@@ -207,7 +207,7 @@ export function ollamaPsCli(): Promise<{ ok: boolean; output: string }> {
     execFile('ollama', ['ps'], { timeout: 15000, windowsHide: true }, (err, stdout, stderr) => {
       if (err) {
         const notFound = (err as any).code === 'ENOENT';
-        resolve({ ok: false, output: notFound ? 'La commande « ollama » est introuvable dans le PATH.\nVérifiez l’installation d’Ollama (ollama.com/download) puis relancez KronAi.' : (stderr || err.message) });
+        resolve({ ok: false, output: notFound ? 'La commande « ollama » est introuvable dans le PATH.\nVérifiez l’installation d’Ollama (ollama.com/download) puis relancez Kron.' : (stderr || err.message) });
       } else resolve({ ok: true, output: stdout.trim() || '(aucun modèle chargé en mémoire)' });
     });
   });

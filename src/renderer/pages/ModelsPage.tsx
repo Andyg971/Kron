@@ -82,7 +82,7 @@ export function ModelsPage() {
                   <td>{fmtBytes(m.size)}</td>
                   <td className="small muted">{[m.parameterSize, m.quantization, m.family].filter(Boolean).join(' · ')}<br />modifié {fmtDate(m.modifiedAt)}</td>
                   <td>{m.loaded ? <span className="tag ok">chargé</span> : <span className="tag">installé · non chargé</span>}</td>
-                  <td>{m.capabilities?.includes('tools') ? <span className="tag ok" title="Tool calling natif d’Ollama">natif</span> : <span className="tag warn" title="KronAi utilise un protocole texte de secours">texte</span>}{m.capabilities?.includes('thinking') && <span className="tag info" style={{ marginLeft: 4 }}>réflexion</span>}</td>
+                  <td>{m.capabilities?.includes('tools') ? <span className="tag ok" title="Tool calling natif d’Ollama">natif</span> : <span className="tag warn" title="Kron utilise un protocole texte de secours">texte</span>}{m.capabilities?.includes('thinking') && <span className="tag info" style={{ marginLeft: 4 }}>réflexion</span>}</td>
                   <td>
                     <div className="row" style={{ justifyContent: 'flex-end' }}>
                       {m.name !== model && <button className="btn sm" onClick={() => setModel(m.name)}>Utiliser</button>}
@@ -99,7 +99,7 @@ export function ModelsPage() {
 
       <div className="grid g2">
         <div className="card">
-          <h3>Modèles prévus pour KronAi</h3>
+          <h3>Modèles prévus pour Kron</h3>
           {RECOMMENDED.map((r) => (
             <div key={r.name} className="row" style={{ padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
               <div style={{ flex: 1 }}>
@@ -121,7 +121,7 @@ export function ModelsPage() {
           ))}
           <p className="small muted" style={{ marginBottom: 0 }}>
             {ramGo ? `Cet ordinateur dispose de ${ramGo} Go de mémoire : comptez environ le double de la taille du modèle pour qu’il tourne à l’aise. ` : ''}
-            KronAi décharge automatiquement l’ancien modèle quand vous en changez (réglable dans Paramètres).
+            Kron décharge automatiquement l’ancien modèle quand vous en changez (réglable dans Paramètres).
           </p>
         </div>
         <div className="card">

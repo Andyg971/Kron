@@ -5,7 +5,7 @@ import type { ProviderInfo, ProviderTemplate } from '../../shared/types';
 
 /**
  * Section « Connecteurs IA » : d'un coup d'œil, ce qui tourne en local et ce qui part en ligne.
- * KronAi reste local tant qu'aucune clé n'est enregistrée ici.
+ * Kron reste local tant qu'aucune clé n'est enregistrée ici.
  */
 export function ProvidersPage() {
   const { toast, models, ollama } = useStore();
@@ -74,7 +74,7 @@ export function ProvidersPage() {
           </p>
           <p className="small" style={{ marginBottom: 0 }}>
             <b>Ce que vous leur envoyez quitte votre ordinateur</b> et suit les conditions du service.
-            KronAi l’indique à chaque fois que le moteur choisi n’est pas local.
+            Kron l’indique à chaque fois que le moteur choisi n’est pas local.
           </p>
         </div>
       </div>

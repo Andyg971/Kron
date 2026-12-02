@@ -239,7 +239,7 @@ function TopBar({ section }: { section: Section }) {
       )}
       <div className="row" style={{ minWidth: 0, flexShrink: 1 }}>
         <span className={`dot ${ollama.connected ? 'ok' : 'err'}`} title={ollama.connected ? 'Ollama connecté' : ollama.error} />
-        {settings?.autoModel && <span className="tag info" title="KronAi choisit le modèle selon le mode (Paramètres → Modèle par mode). Vous pouvez quand même en choisir un autre ici.">auto</span>}
+        {settings?.autoModel && <span className="tag info" title="Kron choisit le modèle selon le mode (Paramètres → Modèle par mode). Vous pouvez quand même en choisir un autre ici.">auto</span>}
         <select className="select" value={model} onChange={(e) => setModel(e.target.value)} disabled={!models.length}>
           {!models.length && <option>{ollama.connected ? 'Aucun modèle installé' : 'Ollama hors ligne'}</option>}
           {models.map((m) => (

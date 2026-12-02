@@ -104,7 +104,7 @@ export async function start(emit: (e: SetupEvent) => void = () => {}): Promise<{
 
 /**
  * Installe Ollama avec le gestionnaire de paquets du système.
- * Deux garde-fous : la commande est une constante de KronAi, et une boîte de dialogue native doit être validée.
+ * Deux garde-fous : la commande est une constante de Kron, et une boîte de dialogue native doit être validée.
  */
 export async function install(emit: (e: SetupEvent) => void): Promise<{ ok: boolean; detail: string }> {
   const inst = installerFor(process.platform);
@@ -118,7 +118,7 @@ export async function install(emit: (e: SetupEvent) => void): Promise<{ ok: bool
     defaultId: 0,
     cancelId: 1,
     title: 'Installer Ollama',
-    message: `KronAi va installer Ollama avec ${inst.label}.`,
+    message: `Kron va installer Ollama avec ${inst.label}.`,
     detail: `Commande exécutée :\n\n${inst.command}\n\nCela télécharge et installe un logiciel depuis la source officielle du gestionnaire de paquets. Rien d’autre ne sera modifié.`,
   });
   if (r.response !== 0) return { ok: false, detail: 'Installation annulée.' };

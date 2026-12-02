@@ -69,7 +69,7 @@ export async function connect(cfg: McpServerConfig) {
   onChange();
   try {
     const transport = transportFor(cfg);
-    const client = new Client({ name: 'KronAi', version: app.getVersion() });
+    const client = new Client({ name: 'Kron', version: app.getVersion() });
     transport.stderr?.on('data', (d: Buffer) => {
       conn.stderr.push(d.toString());
       if (conn.stderr.length > 200) conn.stderr.shift();
@@ -166,7 +166,7 @@ export function serverLog(id: string) {
   return conns.get(id)?.stderr.join('') ?? '';
 }
 
-// ---------- Outils natifs KronAi ----------
+// ---------- Outils natifs Kron ----------
 const TRASH = process.platform === 'darwin' ? 'macOS Trash' : process.platform === 'win32' ? 'Windows Recycle Bin' : 'trash';
 const native = (name: string, description: string, properties: any, required: string[], readOnly: boolean, destructive = false): McpToolInfo => ({
   server: 'kronai', name, originalName: name, description,

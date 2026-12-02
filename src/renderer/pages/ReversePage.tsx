@@ -189,14 +189,14 @@ export function ReversePage() {
         </div>
 
         {bin && !bin.allowed && (
-          <p className="small muted">Ce fichier est hors des dossiers autorisés. KronAi ne lit rien en dehors : autorisez son dossier pour continuer.</p>
+          <p className="small muted">Ce fichier est hors des dossiers autorisés. Kron ne lit rien en dehors : autorisez son dossier pour continuer.</p>
         )}
 
         {gstep && (
           <>
             <div className="row" style={{ marginTop: 10 }}><span className="tag info">{gstep.step}</span></div>
             <div className="progress" style={{ marginTop: 8 }}><div style={{ width: `${Math.round((gstep.pct ?? 0.15) * 100)}%` }} /></div>
-            <p className="small muted">L’analyse d’un binaire prend de 1 à 10 minutes selon sa taille. Vous pouvez continuer à utiliser KronAi pendant ce temps.</p>
+            <p className="small muted">L’analyse d’un binaire prend de 1 à 10 minutes selon sa taille. Vous pouvez continuer à utiliser Kron pendant ce temps.</p>
           </>
         )}
 
@@ -239,7 +239,7 @@ export function ReversePage() {
       </div>
 
       <div className="notice warn" style={{ marginBottom: 14 }}>
-        La décompilation perd les noms, les types et les commentaires d’origine. KronAi propose des <b>hypothèses</b> et une reconstruction <b>plausible</b>, jamais le code source original exact.
+        La décompilation perd les noms, les types et les commentaires d’origine. Kron propose des <b>hypothèses</b> et une reconstruction <b>plausible</b>, jamais le code source original exact.
       </div>
 
       <div className="grid g2" style={{ alignItems: 'start' }}>

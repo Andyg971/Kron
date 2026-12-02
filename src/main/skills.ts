@@ -1,6 +1,6 @@
 // Skills : consignes courtes qu'on active dans une conversation avec « /nom » (ex. /caveman full).
 // Un skill ajoute un bloc au prompt système ; rien d'autre n'est modifié. Les skills personnalisés sont
-// de simples dossiers « <nom>/SKILL.md » dans le dossier de données de KronAi (jamais dans ~/.claude).
+// de simples dossiers « <nom>/SKILL.md » dans le dossier de données de Kron (jamais dans ~/.claude).
 import fs from 'node:fs';
 import path from 'node:path';
 import { dataDir } from './store';
@@ -8,7 +8,7 @@ import type { ActiveSkill, SkillInfo } from '../shared/types';
 
 const MAX_CUSTOM_CHARS = 4000; // un prompt trop long ralentit le premier token sur CPU
 
-/** Style « caveman » : réponses télégraphiques, donc moins de tokens à générer. Texte propre à KronAi.
+/** Style « caveman » : réponses télégraphiques, donc moins de tokens à générer. Texte propre à Kron.
  *  Formulations choisies d'après une mesure sur qwen2.5-coder:7b (scripts/bench-caveman.mjs) :
  *  — sans la règle de langue, le modèle glissait vers l'anglais ;
  *  — « réponse, puis raison, puis étape suivante » le poussait à écrire des sections « Pourquoi / Suivant »,

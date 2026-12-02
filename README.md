@@ -1,11 +1,11 @@
 <div align="center">
 
-# KronAi
+# Kron
 
 **Un assistant IA 100 % local pour Windows.**
 Vos modèles Ollama, un accès contrôlé à vos fichiers et à PowerShell, et rien ne sort de votre PC.
 
-[![Télécharger pour Windows](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Windows%20(.exe)-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Andyg971/KronAi/releases/latest/download/Installer-KronAi.exe)
+[![Télécharger pour Windows](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Windows%20(.exe)-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Andyg971/KronAi/releases/latest/download/Installer-Kron.exe)
 [![Télécharger pour macOS](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-macOS%20Apple%20Silicon%20(.dmg)-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Andyg971/KronAi/releases)
 
 Windows 10/11 64 bits · macOS 12+ Apple Silicon · [toutes les versions](https://github.com/Andyg971/KronAi/releases)
@@ -22,7 +22,7 @@ Windows 10/11 64 bits · macOS 12+ Apple Silicon · [toutes les versions](https:
 
 ## C'est quoi ?
 
-KronAi est une application de bureau qui fait le lien entre :
+Kron est une application de bureau qui fait le lien entre :
 
 - **[Ollama](https://ollama.com)** : fait tourner des modèles d'IA (Qwen, DeepSeek…) sur votre machine ;
 - **[Desktop Commander](https://github.com/wonderwhy-er/DesktopCommanderMCP)** (serveur MCP) : permet à l'IA de lire, créer et modifier des fichiers et de lancer des commandes ;
@@ -48,13 +48,13 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 
 **Thème clair ou sombre** : le bouton ☀️ / 🌙 en haut à droite bascule toute l'application. Le choix est conservé d'une session à l'autre. Les blocs de code restent sur fond sombre dans les deux thèmes, leur coloration syntaxique étant faite pour ça.
 
-**Ghidra intégré** : si Ghidra est installé sur votre machine, KronAi le détecte et l'utilise pour décompiler un exécutable (`.exe`, `.dll`, `.so`, `.dylib`…). L'IA elle-même peut interroger le binaire depuis le chat. Voir [Reverse engineering avec Ghidra](#reverse-engineering-avec-ghidra).
+**Ghidra intégré** : si Ghidra est installé sur votre machine, Kron le détecte et l'utilise pour décompiler un exécutable (`.exe`, `.dll`, `.so`, `.dylib`…). L'IA elle-même peut interroger le binaire depuis le chat. Voir [Reverse engineering avec Ghidra](#reverse-engineering-avec-ghidra).
 
 > **« Je ne peux pas utiliser Desktop Commander »** — le modèle ne voit jamais ce nom : il ne reçoit que des noms de fonctions (`read_file`, `write_file`, `start_process`…). Il cherchait donc un outil inexistant et refusait. Le prompt lui dit désormais que ces outils **sont** Desktop Commander.
 >
-> **Appels d'outils écrits en texte** — un modèle annoncé comme compatible « tool calling » ne l'est pas toujours en pratique : `qwen2.5-coder:7b` écrit parfois son appel sous forme de bloc ```json au lieu du format natif. KronAi exécute désormais aussi ces appels-là, au lieu de les ignorer silencieusement.
+> **Appels d'outils écrits en texte** — un modèle annoncé comme compatible « tool calling » ne l'est pas toujours en pratique : `qwen2.5-coder:7b` écrit parfois son appel sous forme de bloc ```json au lieu du format natif. Kron exécute désormais aussi ces appels-là, au lieu de les ignorer silencieusement.
 
-> **« Je n'ai pas accès à vos fichiers »** — un petit modèle répond parfois cela alors que les outils lui sont bel et bien transmis. C'est une invention de sa part, pas un défaut de connexion : vérifiez dans **Outils MCP** que Desktop Commander est connecté. Le prompt de KronAi lui interdit désormais cette réponse. Pensez aussi au mode d'accès : en **Lecture seule**, l'IA peut tout lire mais ne peut créer aucun fichier — en mode Programmation, un bandeau vous le rappelle, avec un bouton pour basculer.
+> **« Je n'ai pas accès à vos fichiers »** — un petit modèle répond parfois cela alors que les outils lui sont bel et bien transmis. C'est une invention de sa part, pas un défaut de connexion : vérifiez dans **Outils MCP** que Desktop Commander est connecté. Le prompt de Kron lui interdit désormais cette réponse. Pensez aussi au mode d'accès : en **Lecture seule**, l'IA peut tout lire mais ne peut créer aucun fichier — en mode Programmation, un bandeau vous le rappelle, avec un bouton pour basculer.
 
 **Choix automatique du modèle** : chaque mode utilise par défaut le modèle le plus adapté (Rapide → `qwen2.5:3b`, Code → `qwen2.5-coder:7b`, Raisonnement → `qwen3:8b`, Reverse → `deepseek-coder:6.7b`). Modifiable dans les Paramètres.
 
@@ -62,26 +62,26 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 
 ### Windows — l'installateur
 
-1. Installez **[Ollama pour Windows](https://ollama.com/download)** et lancez-le. *(KronAi sait aussi l'installer pour vous : voir ci-dessous.)*
-2. Téléchargez **[Installer-KronAi.exe](https://github.com/Andyg971/KronAi/releases/latest/download/Installer-KronAi.exe)**.
-3. Lancez-le : KronAi s'installe pour votre utilisateur (aucun droit administrateur) et crée un **raccourci sur le Bureau**.
-4. Ouvrez KronAi, puis **Gestion des modèles** pour télécharger un modèle (`qwen2.5:3b` pour commencer : léger et rapide).
+1. Installez **[Ollama pour Windows](https://ollama.com/download)** et lancez-le. *(Kron sait aussi l'installer pour vous : voir ci-dessous.)*
+2. Téléchargez **[Installer-Kron.exe](https://github.com/Andyg971/KronAi/releases/latest/download/Installer-Kron.exe)**.
+3. Lancez-le : Kron s'installe pour votre utilisateur (aucun droit administrateur) et crée un **raccourci sur le Bureau**.
+4. Ouvrez Kron, puis **Gestion des modèles** pour télécharger un modèle (`qwen2.5:3b` pour commencer : léger et rapide).
 
 > Windows peut afficher un avertissement « SmartScreen » car l'installateur n'est pas signé numériquement : cliquez sur *Informations complémentaires* puis *Exécuter quand même*.
 
 ### macOS (Apple Silicon)
 
-Téléchargez le `.dmg` depuis les [Releases](https://github.com/Andyg971/KronAi/releases), ouvrez-le et glissez **KronAi** dans *Applications*.
+Téléchargez le `.dmg` depuis les [Releases](https://github.com/Andyg971/KronAi/releases), ouvrez-le et glissez **Kron** dans *Applications*.
 
-L'application n'est pas certifiée par Apple (la notarisation demande un compte développeur payant). Sur macOS récent, **le premier lancement est refusé et le système propose de mettre KronAi à la corbeille**. C'est attendu, et cela ne veut pas dire que le fichier est abîmé.
+L'application n'est pas certifiée par Apple (la notarisation demande un compte développeur payant). Sur macOS récent, **le premier lancement est refusé et le système propose de mettre Kron à la corbeille**. C'est attendu, et cela ne veut pas dire que le fichier est abîmé.
 
 Après l'avoir glissée dans *Applications*, ouvrez le Terminal et lancez cette commande **avant** le premier lancement :
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/KronAi.app
+xattr -dr com.apple.quarantine /Applications/Kron.app
 ```
 
-KronAi s'ouvre ensuite normalement, et la commande n'est à faire qu'une fois par installation. Elle retire la marque « téléchargé depuis Internet » que macOS pose sur le fichier ; c'est exactement ce que fait le bouton *Ouvrir quand même* des Réglages quand il est proposé.
+Kron s'ouvre ensuite normalement, et la commande n'est à faire qu'une fois par installation. Elle retire la marque « téléchargé depuis Internet » que macOS pose sur le fichier ; c'est exactement ce que fait le bouton *Ouvrir quand même* des Réglages quand il est proposé.
 
 Si vous préférez éviter le Terminal, construisez le `.dmg` vous-même sur votre Mac (voir plus bas) : une application compilée localement n'est pas marquée, et s'ouvre d'un double-clic.
 
@@ -89,11 +89,11 @@ Vous pouvez aussi construire le `.dmg` vous-même sur votre Mac, c'est une seule
 
 ### Ollama ne manque jamais longtemps
 
-Si Ollama n'est pas installé ou ne répond pas, KronAi affiche un bandeau qui propose de **l'installer** (via `winget` sur Windows, Homebrew sur macOS) ou de **le démarrer**. Une confirmation vous est demandée avant toute installation, et la commande exécutée est affichée en clair.
+Si Ollama n'est pas installé ou ne répond pas, Kron affiche un bandeau qui propose de **l'installer** (via `winget` sur Windows, Homebrew sur macOS) ou de **le démarrer**. Une confirmation vous est demandée avant toute installation, et la commande exécutée est affichée en clair.
 
 ### Mises à jour
 
-KronAi vérifie au démarrage (si vous êtes en ligne) s'il existe une Release plus récente sur GitHub. Si oui, un bandeau **« Nouvelle version disponible »** propose le téléchargement du fichier adapté à votre ordinateur. Rien n'est installé automatiquement : téléchargez, ouvrez l'installateur (ou glissez l'app dans *Applications* sur Mac) **par-dessus l'ancienne version** — vos réglages, conversations et journal sont conservés.
+Kron vérifie au démarrage (si vous êtes en ligne) s'il existe une Release plus récente sur GitHub. Si oui, un bandeau **« Nouvelle version disponible »** propose le téléchargement du fichier adapté à votre ordinateur. Rien n'est installé automatiquement : téléchargez, ouvrez l'installateur (ou glissez l'app dans *Applications* sur Mac) **par-dessus l'ancienne version** — vos réglages, conversations et journal sont conservés.
 
 ### Depuis les sources
 
@@ -103,10 +103,10 @@ Prérequis : **Node.js 20+**, et **Ollama** installé.
 git clone https://github.com/Andyg971/KronAi.git
 cd KronAi
 npm install      # 2 à 4 min la première fois
-npm start        # compile puis ouvre KronAi
+npm start        # compile puis ouvre Kron
 ```
 
-Sur Windows, vous pouvez aussi double-cliquer sur **`Lancer KronAi.cmd`** ; sur macOS, sur **`Lancer KronAi.command`**. La fenêtre de console sert à la compilation puis se ferme toute seule dès que KronAi s'ouvre ; elle ne reste visible que si le démarrage échoue, pour afficher l'erreur.
+Sur Windows, vous pouvez aussi double-cliquer sur **`Lancer KronAi.cmd`** ; sur macOS, sur **`Lancer KronAi.command`**. La fenêtre de console sert à la compilation puis se ferme toute seule dès que Kron s'ouvre ; elle ne reste visible que si le démarrage échoue, pour afficher l'erreur.
 
 > **« Windows ne trouve pas `node_modules\electron\dist\electron.exe` »** : les versions récentes de npm bloquent le script qui télécharge le moteur Electron (message `npm warn install-scripts`). Les lanceurs et `npm start` le téléchargent désormais eux-mêmes ; à la main : `node scripts/ensure-electron.mjs`.
 
@@ -116,7 +116,7 @@ Sur Windows, vous pouvez aussi double-cliquer sur **`Lancer KronAi.cmd`** ; sur 
 | `npm test` | Tests du backend (faux serveur Ollama, vrai Desktop Commander, faux Ghidra) |
 | `npm run test:ui` | Test de bout en bout de la vraie interface (Electron + faux Ollama, 15 vérifications) |
 | `npm run dist:win` | Construit l'application Windows dans `release\` |
-| `npm run dist:mac` | Construit `release/KronAi-<version>-arm64.dmg` — **à lancer depuis un Mac Apple Silicon** |
+| `npm run dist:mac` | Construit `release/Kron-<version>-arm64.dmg` — **à lancer depuis un Mac Apple Silicon** |
 
 > Le `.dmg` ne peut pas être construit ailleurs que sur un Mac : macOS exige au minimum une signature locale, qui ne peut être posée que par `codesign`.
 
@@ -150,25 +150,25 @@ Un modèle local de 7 à 9 milliards de paramètres donne un résultat correct m
 
 ### Ce que l'aperçu ne peut pas faire sortir de votre machine
 
-L'aperçu est un cadre **bac à sable** : pas de script, aucun accès à l'application. Avant affichage, KronAi retire du code produit tout ce qui appellerait le réseau — scripts et feuilles de style distants, polices importées, cadres imbriqués, images distantes et images de fond en CSS (remplacées par un bloc gris). Ce qui a été retiré vous est annoncé.
+L'aperçu est un cadre **bac à sable** : pas de script, aucun accès à l'application. Avant affichage, Kron retire du code produit tout ce qui appellerait le réseau — scripts et feuilles de style distants, polices importées, cadres imbriqués, images distantes et images de fond en CSS (remplacées par un bloc gris). Ce qui a été retiré vous est annoncé.
 
 ### Pendant la création, on voit ce qui se passe
 
-Un modèle local met de quelques secondes à plusieurs minutes à écrire une page. KronAi affiche donc, pendant toute la création :
+Un modèle local met de quelques secondes à plusieurs minutes à écrire une page. Kron affiche donc, pendant toute la création :
 
 - un **compteur de secondes**, et ce que fait le modèle (chargement en mémoire, réflexion, écriture) ;
 - le **raisonnement** des modèles qui en produisent (`qwen3`…), dans un bloc à part — jamais mélangé au code ;
 - un **avertissement** quand le modèle choisi tourne à 100 % processeur, car la création prendra alors plusieurs minutes.
 
-Pour le Design, KronAi **coupe le raisonnement** des modèles qui en font : on veut du HTML, pas une réflexion. Un modèle qui n'en produit pas n'est pas affecté.
+Pour le Design, Kron **coupe le raisonnement** des modèles qui en font : on veut du HTML, pas une réflexion. Un modèle qui n'en produit pas n'est pas affecté.
 
-Le bouton **Arrêter** rend la main immédiatement : si la page était déjà commencée, elle est conservée, marquée incomplète ; sinon KronAi dit simplement « Création arrêtée ». Plus de message technique.
+Le bouton **Arrêter** rend la main immédiatement : si la page était déjà commencée, elle est conservée, marquée incomplète ; sinon Kron dit simplement « Création arrêtée ». Plus de message technique.
 
 > **Un modèle trop gros pour la machine ne devient pas plus rapide.** Si `ollama ps` affiche `100% CPU` (visible dans **Performances système**), le modèle tourne sur le processeur. Un modèle de 24 milliards de paramètres demande alors 20 à 40 minutes pour une maquette. Dans ce cas, prenez un modèle de 7 à 8 milliards, ou un connecteur en ligne.
 
 ### Quand le modèle s'emballe
 
-Un petit modèle part parfois en boucle : une image encodée en base64 interminable, ou la même règle CSS répétée des centaines de fois. La consigne interdit désormais les images encodées, et KronAi **arrête la création** dès qu'il détecte une répétition ou une réponse démesurée, en gardant ce qui est déjà écrit. Vous pouvez aussi cliquer sur **Arrêter** à tout moment.
+Un petit modèle part parfois en boucle : une image encodée en base64 interminable, ou la même règle CSS répétée des centaines de fois. La consigne interdit désormais les images encodées, et Kron **arrête la création** dès qu'il détecte une répétition ou une réponse démesurée, en gardant ce qui est déjà écrit. Vous pouvez aussi cliquer sur **Arrêter** à tout moment.
 
 ## Répondre à un passage sélectionné
 
@@ -201,7 +201,7 @@ Le skill actif apparaît en pastille au-dessus de la zone de saisie : un clic ch
 
 Garde-fous à tous les niveaux : le code, les commandes, les chemins et les messages d'erreur restent **exacts** ; une négation, un nombre ou un nom de fichier n'est jamais supprimé ; les avertissements de sécurité, les actions destructrices, l'ordre des étapes et les questions posées à l'utilisateur ne sont **jamais** compressés ; la réponse reste dans votre langue.
 
-L'idée vient du projet [caveman](https://github.com/JuliusBrussee/caveman) ; le texte du prompt est propre à KronAi.
+L'idée vient du projet [caveman](https://github.com/JuliusBrussee/caveman) ; le texte du prompt est propre à Kron.
 
 #### Ce que ça donne vraiment
 
@@ -224,7 +224,7 @@ Reproduisez la mesure chez vous : `npm run bench:caveman` (ou `npm run bench:cav
 - **`ultra` n'apporte presque rien de plus que `full`** sur ce modèle (une seule réponse sur cinq plus courte), pour un prompt plus long.
 - Les réglages du prompt viennent de cette mesure : la règle de langue a été ajoutée parce que le modèle glissait vers l'anglais, et la consigne « réponse, puis raison, puis étape suivante » a été **retirée** parce qu'elle poussait le modèle à écrire des sections « Pourquoi / Suivant », donc des réponses plus longues.
 
-**Vos propres skills** : *Paramètres → Skills* (nom, description, instructions) ou, à la main, un dossier `<nom>/SKILL.md` dans le dossier `skills` de KronAi (bouton « Ouvrir le dossier des skills »).
+**Vos propres skills** : *Paramètres → Skills* (nom, description, instructions) ou, à la main, un dossier `<nom>/SKILL.md` dans le dossier `skills` de Kron (bouton « Ouvrir le dossier des skills »).
 
 ```markdown
 ---
@@ -234,28 +234,28 @@ description: Relit le code et liste les bugs
 Relis le code fourni. Liste les bugs probables par ordre de gravité, avec la ligne concernée.
 ```
 
-Limites : 4 000 caractères par skill (un prompt long ralentit le premier token sur CPU), nom en minuscules, chiffres et tirets. KronAi lit uniquement son propre dossier : il ne touche pas à `~/.claude` ni à la configuration d'un autre outil.
+Limites : 4 000 caractères par skill (un prompt long ralentit le premier token sur CPU), nom en minuscules, chiffres et tirets. Kron lit uniquement son propre dossier : il ne touche pas à `~/.claude` ni à la configuration d'un autre outil.
 
 ### rtk : des sorties de commandes plus courtes
 
-[rtk](https://github.com/rtk-ai/rtk) (*Rust Token Killer*) est un petit programme qui condense la sortie de commandes comme `git status`, `git diff`, les tests ou `docker ps` : erreurs et essentiel gardés, le bruit en moins. Quand le modèle lance une de ces commandes en mode Assistant ou Code, KronAi la passe par rtk et le modèle reçoit un texte bien plus court.
+[rtk](https://github.com/rtk-ai/rtk) (*Rust Token Killer*) est un petit programme qui condense la sortie de commandes comme `git status`, `git diff`, les tests ou `docker ps` : erreurs et essentiel gardés, le bruit en moins. Quand le modèle lance une de ces commandes en mode Assistant ou Code, Kron la passe par rtk et le modèle reçoit un texte bien plus court.
 
-- **KronAi n'installe rien.** S'il trouve `rtk`, il l'utilise ; sinon *Paramètres → rtk* affiche les commandes d'installation à lancer vous-même (`brew install rtk` ou `cargo install --git https://github.com/rtk-ai/rtk`), puis « Revérifier ».
-- **Vérification** : un autre outil, « Rust Type Kit », porte aussi le nom `rtk`. KronAi n'utilise le programme que si `rtk gain` répond, et le dit sinon.
+- **Kron n'installe rien.** S'il trouve `rtk`, il l'utilise ; sinon *Paramètres → rtk* affiche les commandes d'installation à lancer vous-même (`brew install rtk` ou `cargo install --git https://github.com/rtk-ai/rtk`), puis « Revérifier ».
+- **Vérification** : un autre outil, « Rust Type Kit », porte aussi le nom `rtk`. Kron n'utilise le programme que si `rtk gain` répond, et le dit sinon.
 - **La sécurité ne voit rien de différent** : confirmations, mode lecture seule et liste « auto-approuvées » s'appliquent à la commande **d'origine** ; le journal garde cette commande et note « via rtk ». La carte d'outil porte une pastille `rtk`.
 - **Seules les commandes simples** de la liste sont réécrites : jamais de `|`, `;`, `&`, `>`, `$( )` ni de retour à la ligne. Liste modifiable dans les Paramètres (par défaut : `git status|log|diff|show|branch`, `docker ps|images|logs`, `pytest`, `cargo test|build|clippy`, `go test`, `jest`, `vitest`, `ruff check`, `gh pr|issue list`).
 - La page **Outils MCP** exécute toujours la commande brute. Le bouton « Voir les économies » affiche `rtk gain`.
-- KronAi ne lance jamais `rtk init`, qui modifierait la configuration de Claude Code ou d'autres agents.
+- Kron ne lance jamais `rtk init`, qui modifierait la configuration de Claude Code ou d'autres agents.
 
 ## Reverse engineering avec Ghidra
 
-KronAi ne réimplémente pas Ghidra : il appelle **`support/analyzeHeadless`**, l'analyseur en ligne de commande officiel fourni avec Ghidra, avec un script d'export écrit par KronAi. Rien d'inventé, rien de réseau.
+Kron ne réimplémente pas Ghidra : il appelle **`support/analyzeHeadless`**, l'analyseur en ligne de commande officiel fourni avec Ghidra, avec un script d'export écrit par Kron. Rien d'inventé, rien de réseau.
 
-**Mise en place en un clic** — si Ghidra ou Java manquent, la page *Reverse Engineering* (et *Paramètres → Ghidra*) affiche un bandeau **« Installer Ghidra et Java »**. Après une confirmation qui détaille ce qui va être fait, KronAi télécharge la dernière version officielle de Ghidra depuis le dépôt de la NSA (≈ 540 Mo, empreinte SHA-256 vérifiée) dans `~/Outils`, puis installe le JDK exigé avec Homebrew (`brew install openjdk@25`) ou winget. KronAi lit la version de Java demandée dans la documentation de Ghidra et choisit tout seul le bon JDK parmi ceux installés.
+**Mise en place en un clic** — si Ghidra ou Java manquent, la page *Reverse Engineering* (et *Paramètres → Ghidra*) affiche un bandeau **« Installer Ghidra et Java »**. Après une confirmation qui détaille ce qui va être fait, Kron télécharge la dernière version officielle de Ghidra depuis le dépôt de la NSA (≈ 540 Mo, empreinte SHA-256 vérifiée) dans `~/Outils`, puis installe le JDK exigé avec Homebrew (`brew install openjdk@25`) ou winget. Kron lit la version de Java demandée dans la documentation de Ghidra et choisit tout seul le bon JDK parmi ceux installés.
 
-**À la main** — installez [Ghidra](https://github.com/NationalSecurityAgency/ghidra/releases) (une archive à décompresser) et le JDK qu'il demande. KronAi cherche l'installation dans les emplacements habituels ; sinon, indiquez le dossier dans *Paramètres → Ghidra* (celui qui contient `support/analyzeHeadless`).
+**À la main** — installez [Ghidra](https://github.com/NationalSecurityAgency/ghidra/releases) (une archive à décompresser) et le JDK qu'il demande. Kron cherche l'installation dans les emplacements habituels ; sinon, indiquez le dossier dans *Paramètres → Ghidra* (celui qui contient `support/analyzeHeadless`).
 
-**Utilisation** — dans *Reverse Engineering* : **Choisir un binaire…** puis **Décompiler**. KronAi lance l'analyse (1 à 10 minutes selon la taille), affiche la progression, puis vous donne :
+**Utilisation** — dans *Reverse Engineering* : **Choisir un binaire…** puis **Décompiler**. Kron lance l'analyse (1 à 10 minutes selon la taille), affiche la progression, puis vous donne :
 
 - le format, l'architecture, le compilateur et l'empreinte MD5 du fichier ;
 - la liste des fonctions, les chaînes de caractères, et le **pseudo-code C** des plus grosses fonctions ;
@@ -268,11 +268,11 @@ Vous pouvez toujours coller du pseudo-code venu d'ailleurs (IDA, Hopper, Binary 
 
 ## Connecteurs IA : local par défaut, en ligne si vous le décidez
 
-KronAi fonctionne en local avec Ollama, et c'est le réglage de départ. Dans la section **Connecteurs IA** (dans le menu de gauche, juste au-dessus de *Paramètres*), vous pouvez ajouter une clé pour Anthropic, OpenAI, Mistral, Groq, OpenRouter, DeepSeek ou n'importe quel service compatible OpenAI. C'est surtout utile pour le Design : un modèle local de 7 à 9 milliards de paramètres produit un résultat correct mais simple, là où un gros modèle en ligne fait nettement mieux.
+Kron fonctionne en local avec Ollama, et c'est le réglage de départ. Dans la section **Connecteurs IA** (dans le menu de gauche, juste au-dessus de *Paramètres*), vous pouvez ajouter une clé pour Anthropic, OpenAI, Mistral, Groq, OpenRouter, DeepSeek ou n'importe quel service compatible OpenAI. C'est surtout utile pour le Design : un modèle local de 7 à 9 milliards de paramètres produit un résultat correct mais simple, là où un gros modèle en ligne fait nettement mieux.
 
-Ce que cela implique, dit clairement : **tout ce que vous envoyez à un service en ligne quitte votre ordinateur** et suit les conditions de ce service. KronAi le signale dans l'interface dès que le moteur choisi n'est pas local. Tant qu'aucune clé n'est enregistrée, rien ne sort de la machine.
+Ce que cela implique, dit clairement : **tout ce que vous envoyez à un service en ligne quitte votre ordinateur** et suit les conditions de ce service. Kron le signale dans l'interface dès que le moteur choisi n'est pas local. Tant qu'aucune clé n'est enregistrée, rien ne sort de la machine.
 
-Les clés sont chiffrées par votre système (Trousseau sur macOS, DPAPI sur Windows), restent dans le processus principal, ne sont jamais transmises à l'interface ni à un modèle, et seules les adresses HTTPS sont acceptées. Si votre système ne propose pas de chiffrement, KronAi vous le dit au lieu de le taire.
+Les clés sont chiffrées par votre système (Trousseau sur macOS, DPAPI sur Windows), restent dans le processus principal, ne sont jamais transmises à l'interface ni à un modèle, et seules les adresses HTTPS sont acceptées. Si votre système ne propose pas de chiffrement, Kron vous le dit au lieu de le taire.
 
 ## Sécurité
 
@@ -286,14 +286,14 @@ Les clés sont chiffrées par votre système (Trousseau sur macOS, DPAPI sur Win
 - **Rien ne sort de votre PC** : Ollama est forcé sur `localhost`, la lecture d'URL est bloquée, les serveurs MCP communiquent par stdio (aucun port ouvert) et la télémétrie de Desktop Commander est désactivée.
 - **Aperçus de design isolés** : cadre bac à sable, sans script ni accès à l'application, et tout ce qui appellerait le réseau est retiré du code produit avant affichage.
 - **Clés d'API chiffrées** : les clés des services en ligne sont chiffrées par le système (`safeStorage`) et ne sont jamais transmises à l'interface ni au modèle.
-- **Vos configurations existantes ne sont pas touchées** : KronAi n'écrit ni dans la config d'Ollama ni dans celle de Claude Code.
+- **Vos configurations existantes ne sont pas touchées** : Kron n'écrit ni dans la config d'Ollama ni dans celle de Claude Code.
 
 ## Bon à savoir
 
 - **La fenêtre retrouve sa taille.** Position, dimensions et état agrandi sont enregistrés à la fermeture et restaurés au lancement suivant (dans `window.json`, à côté de vos réglages). Si l'écran utilisé n'est plus branché, la fenêtre revient au centre de l'écran principal.
 
 - **Vitesse** : sans carte graphique compatible, Ollama calcule sur le processeur. Les petits modèles (`qwen2.5:3b`) répondent bien plus vite que les 7-8 milliards de paramètres. Le mode **Rapide** désactive les outils pour répondre au plus vite.
-- **DeepSeek Coder** n'a pas d'appel d'outils natif dans Ollama : KronAi utilise un protocole texte, moins fiable. Il reste excellent pour le Reverse Engineering ; pour les tâches qui modifient des fichiers, préférez `qwen2.5-coder:7b`.
+- **DeepSeek Coder** n'a pas d'appel d'outils natif dans Ollama : Kron utilise un protocole texte, moins fiable. Il reste excellent pour le Reverse Engineering ; pour les tâches qui modifient des fichiers, préférez `qwen2.5-coder:7b`.
 - **Mémoire** : un seul modèle est gardé en RAM à la fois (l'ancien est déchargé au changement).
 - **Ghidra** : l'analyse d'un gros binaire est longue et gourmande en mémoire. Réglez le nombre maximum de fonctions décompilées et le délai dans *Paramètres → Ghidra*.
 - **Diagnostic** : `scripts\diagnostic.ps1` (Windows) ou `sh scripts/diagnostic.sh` (macOS/Linux) vérifie votre installation en lecture seule.
@@ -323,7 +323,7 @@ Stack : Electron, React, TypeScript, Vite, SDK MCP officiel.
 
 ## Avertissement
 
-KronAi donne à une IA la possibilité d'agir sur votre ordinateur. Gardez le mode **Lecture seule** tant que vous n'en avez pas besoin, limitez les dossiers autorisés, et relisez les aperçus avant de confirmer. Les modèles locaux peuvent se tromper.
+Kron donne à une IA la possibilité d'agir sur votre ordinateur. Gardez le mode **Lecture seule** tant que vous n'en avez pas besoin, limitez les dossiers autorisés, et relisez les aperçus avant de confirmer. Les modèles locaux peuvent se tromper.
 
 ---
 
