@@ -107,7 +107,7 @@ try {
   ok(await until(() => ev("!document.querySelector('.skill-chip')"), 2000), '✕ désactive le skill');
 
   console.log('\n[Navigation et pages chargées à la demande]');
-  const labels = ['Gestion des modèles', 'Design', 'Reverse Engineering', 'Explorateur de fichiers', 'Outils MCP', 'Performances système', 'Connecteurs IA', 'Paramètres'];
+  const labels = ['Modèles', 'Design', 'Reverse Engineering', 'Fichiers', 'Outils MCP', 'Performances système', 'Connecteurs IA', 'Paramètres'];
   for (const l of labels) {
     await ev(`[...document.querySelectorAll('nav.nav button')].find(b => b.textContent.includes(${JSON.stringify(l)})).click()`);
     const shown = await until(() => ev("[...document.querySelector('.content').children].filter((c) => getComputedStyle(c).display !== 'none').map((c) => c.innerText).join('').trim().length > 20"), 10000);
@@ -120,20 +120,22 @@ try {
   ok(!!(await until(() => ev("document.body.textContent.includes('Sur votre ordinateur')"), 10000)), 'la section Connecteurs IA s’ouvre, local et en ligne séparés');
   ok(await ev("[...document.querySelectorAll('button')].some(b => /Anthropic/.test(b.textContent))"), 'les services en ligne sont proposés à l’ajout');
 
-  console.log('\n[Programmation : la lecture seule est annoncée]');
-  await ev("[...document.querySelectorAll('nav.nav button')].find(b => b.textContent.includes('Programmation')).click()");
-  ok(!!(await until(() => ev("document.querySelector('.ro-warn')?.textContent.includes('ne pourra ni créer ni modifier')"), 5000)), 'en lecture seule, le mode Programmation prévient que l’IA ne pourra pas écrire');
-  await ev("document.querySelector('.ro-warn button').click()");
-  ok(await until(() => ev("!document.querySelector('.ro-warn')"), 4000), 'le bouton bascule en Modification et le bandeau disparaît');
-  await ev("[...document.querySelectorAll('.topbar .seg button')].find(b => /Lecture seule/.test(b.textContent)).click()");
-  await until(() => ev("!!document.querySelector('.ro-warn')"), 4000);
-  await ev("[...document.querySelectorAll('nav.nav button')].find(b => b.textContent.includes('Chat IA')).click()");
+  console.log('\n[Desktop Commander partout]');
+  await ev("[...document.querySelectorAll('nav.nav button')].find(b => b.textContent.trim().endsWith('Code')).click()");
+  ok(!!(await until(() => ev("document.body.textContent.includes('Assistant de programmation')"), 5000)), 'la section Code s’ouvre');
+  ok(!(await ev("!!document.querySelector('.ro-warn')")) && !(await ev("[...document.querySelectorAll('.topbar button')].some(b => /Lecture seule/.test(b.textContent))")), 'plus de mode lecture seule dans l’interface');
+  await ev("[...document.querySelectorAll('nav.nav button')].find(b => b.textContent.includes('Reverse Engineering')).click()");
+  await until(() => ev("[...document.querySelectorAll('button')].some(b => /Agent \\(Desktop Commander\\)/.test(b.textContent))"), 10000);
+  await ev("[...document.querySelectorAll('button')].find(b => /Agent \\(Desktop Commander\\)/.test(b.textContent)).click()");
+  ok(!!(await until(() => ev("document.body.textContent.includes('Agent Reverse Engineering') && !!document.querySelector('.composer textarea')"), 5000)), 'Reverse Engineering : l’onglet Agent ouvre une conversation avec Desktop Commander');
+  await ev("[...document.querySelectorAll('button')].find(b => /Analyse de code/.test(b.textContent)).click()");
+  await ev("[...document.querySelectorAll('nav.nav button')].find(b => b.textContent.trim().endsWith('Chat')).click()");
   await sleep(300);
 
   console.log('\n[Thème clair]');
   ok((await ev("document.documentElement.getAttribute('data-theme')")) === 'dark', 'thème sombre par défaut');
   const darkBg = await ev("getComputedStyle(document.body).backgroundColor");
-  await ev("[...document.querySelectorAll('.topbar button')].find(b => /☀|🌙/.test(b.textContent)).click()");
+  await ev("document.querySelector('.topbar .theme-seg button[aria-label=\\'Thème clair\\']').click()");
   ok(await until(() => ev("document.documentElement.getAttribute('data-theme') === 'light'"), 3000), 'le bouton bascule en thème clair');
   const lightBg = await ev("getComputedStyle(document.body).backgroundColor");
   ok(lightBg !== darkBg, `le fond change vraiment (${darkBg} → ${lightBg})`);
@@ -141,7 +143,7 @@ try {
   const lum = await ev("(() => { const p = (c) => { const [r,g,b] = c.match(/\\d+/g).map(Number).map(v => { v/=255; return v <= 0.03928 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4); }); return 0.2126*r + 0.7152*g + 0.0722*b; }; const bg = p(getComputedStyle(document.body).backgroundColor); const fg = p(getComputedStyle(document.querySelector('.brand-name')).color); const [a,b] = bg > fg ? [bg,fg] : [fg,bg]; return Math.round(((a+0.05)/(b+0.05)) * 10) / 10; })()");
   ok(lum >= 4.5, `contraste texte/fond suffisant en thème clair (${lum}:1, minimum 4.5:1)`);
   ok((await ev("localStorage.getItem('kron.theme')")) === 'light', 'le choix est conservé');
-  await ev("[...document.querySelectorAll('.topbar button')].find(b => /☀|🌙/.test(b.textContent)).click()");
+  await ev("document.querySelector('.topbar .theme-seg button[aria-label=\\'Thème sombre\\']').click()");
   ok(await until(() => ev("document.documentElement.getAttribute('data-theme') === 'dark'"), 3000), 'retour au thème sombre');
 
   console.log('\n[Design : aperçu isolé]');
