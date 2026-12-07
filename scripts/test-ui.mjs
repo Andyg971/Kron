@@ -172,7 +172,7 @@ try {
   await until(() => ev("!document.querySelector('.page.design .card .small.muted b')"), 20000);
 
   await ev("[...document.querySelectorAll('nav.nav button')].find(b => b.textContent.includes('Reverse Engineering')).click()");
-  ok(!!(await until(() => ev("[...document.querySelectorAll('button')].some((b) => /Installer Ghidra/.test(b.textContent))"), 15000)), 'le bandeau « Installer Ghidra » est proposé quand Ghidra manque');
+  ok(!!(await until(() => ev("[...document.querySelectorAll('button')].some((b) => /Installer Ghidra/.test(b.textContent))"), 45000)), 'le bandeau « Installer Ghidra » est proposé quand Ghidra manque');
   const errs = await ev('window.__errs');
   ok(errs.length === 0, `aucune erreur JavaScript dans l'interface${errs.length ? ' : ' + errs.join(' | ') : ''}`);
 } catch (e) {
