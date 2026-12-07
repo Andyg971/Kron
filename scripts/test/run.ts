@@ -227,6 +227,11 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(!JSON.stringify(codeReq.tools).includes('Desktop Commander'), 'le nom n’apparaît nulle part dans la liste des outils : c’est bien le prompt qui doit le dire');
   ok(/create the project in a new folder on the Desktop/.test(codeSys), 'sans dossier de projet, le modèle crée le projet sur le Bureau au lieu de refuser d’agir');
 
+  {
+    const [c, a, v] = ghidra.launcher('C:\\Program Files\\ghidra\\support\\analyzeHeadless.bat', ['C:\\a b', '-import', 'C:\\x & y.exe'], 'win32');
+    ok(/cmd(\.exe)?$/i.test(c) && v && a[3] === '"\"C:\\Program Files\\ghidra\\support\\analyzeHeadless.bat\" \"C:\\a b\" \"-import\" \"C:\\x & y.exe\""', 'Windows : analyzeHeadless.bat lancé via cmd.exe, arguments entre guillemets (corrige spawn EINVAL)');
+    ok(ghidra.launcher('/opt/ghidra/support/analyzeHeadless', ['x'], 'darwin')[0] === '/opt/ghidra/support/analyzeHeadless', 'macOS/Linux : analyzeHeadless lancé directement');
+  }
   console.log('\n[Desktop Commander dans tous les modes]');
   fake.state.script = [{ content: 'ok' }];
   await runAgent({ mode: 'fast' as any, text: 'crée un dossier tata sur mon bureau' });

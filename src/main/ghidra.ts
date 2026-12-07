@@ -428,6 +428,19 @@ export interface AnalyzeOptions {
 }
 
 /** Lance Ghidra sur un binaire et renvoie fonctions, chaînes et pseudo-code C. */
+/**
+ * Sous Windows, analyzeHeadless est un .bat : depuis le correctif de sécurité de Node (CVE-2024-27980),
+ * un .bat/.cmd ne peut plus être lancé directement (« spawn EINVAL »). On passe par cmd.exe,
+ * chaque argument entre guillemets (les chemins peuvent contenir des espaces ou des & ).
+ */
+export function launcher(exe: string, args: string[], platform = process.platform): [string, string[], boolean] {
+  if (platform !== 'win32' || !/\.(bat|cmd)$/i.test(exe)) return [exe, args, false];
+  const all = [exe, ...args];
+  if (all.some((a) => a.includes('"'))) throw new Error('Chemin invalide (guillemet) pour Ghidra.');
+  const line = all.map((a) => `"${a}"`).join(' ');
+  return [process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], true];
+}
+
 export async function analyze(opts: AnalyzeOptions, emit: (e: GhidraEvent) => void = () => {}): Promise<GhidraAnalysis> {
   const s = loadSettings();
   const binary = expandPath(opts.binary);
@@ -473,8 +486,10 @@ export async function analyze(opts: AnalyzeOptions, emit: (e: GhidraEvent) => vo
   step(`Lancement de Ghidra ${g.version || ''} sur ${path.basename(binary)}…`);
 
   const text = await new Promise<string>((resolve, reject) => {
-    const child = spawn(g.headless!, args, {
+    const [cmd, cmdArgs, verbatim] = launcher(g.headless!, args);
+    const child = spawn(cmd, cmdArgs, {
       cwd: work,
+      windowsVerbatimArguments: verbatim,
       windowsHide: true,
       detached: process.platform !== 'win32',
       // Ghidra lit GHIDRA_INSTALL_DIR pour ses chemins internes, et JAVA_HOME pour trouver le JDK
