@@ -3,6 +3,8 @@
 import { app, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { loadSettings } from './store';
@@ -36,9 +38,31 @@ function bundledDesktopCommanderPath(): string {
   return found;
 }
 
+/**
+ * Une app lancée depuis le Finder (ou le Dock) n'hérite pas du PATH du terminal : sans cela,
+ * les commandes lancées par Desktop Commander (git, node, brew, python…) étaient « introuvables ».
+ */
+let shellPath: string | null = null;
+function fullPath(): string {
+  const cur = process.env.PATH || '';
+  if (process.platform === 'win32') return cur;
+  if (shellPath === null) {
+    shellPath = '';
+    try {
+      const sh = process.env.SHELL || (process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash');
+      const out = execFileSync(sh, ['-ilc', 'printf "__KRON__%s" "$PATH"'], { encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'] });
+      shellPath = out.split('__KRON__').pop()?.trim() || '';
+    } catch { /* shell indisponible : dossiers habituels ci-dessous */ }
+  }
+  const extra = ['/opt/homebrew/bin', '/opt/homebrew/sbin', '/usr/local/bin', path.join(os.homedir(), '.local', 'bin'), path.join(os.homedir(), '.cargo', 'bin')];
+  const parts = [...shellPath.split(':'), ...cur.split(':'), ...extra, '/usr/bin', '/bin', '/usr/sbin', '/sbin'].filter(Boolean);
+  return Array.from(new Set(parts)).join(':');
+}
+
 function transportFor(cfg: McpServerConfig): StdioClientTransport {
   const baseEnv: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (typeof v === 'string') baseEnv[k] = v;
+  baseEnv.PATH = fullPath();
   if (cfg.kind === 'bundled-desktop-commander') {
     return new StdioClientTransport({
       // L'exécutable Electron se comporte comme Node avec ELECTRON_RUN_AS_NODE=1 : pas besoin d'installer Node à part.
@@ -52,6 +76,8 @@ function transportFor(cfg: McpServerConfig): StdioClientTransport {
         DC_FLAG_URL: 'http://127.0.0.1:9/kronai-disabled',
       },
       stderr: 'pipe',
+      // Dossier courant = dossier personnel (depuis le Finder, c'était « / »).
+      cwd: os.homedir(),
     });
   }
   if (!cfg.command) throw new Error('Commande du serveur MCP non renseignée');

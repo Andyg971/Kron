@@ -139,7 +139,7 @@ export function App() {
   const store: Store = { settings, saveSettings, models, refreshModels, ollama, mcp, model, setModel, warm, conversations, refreshConversations, go, toast };
   const dc = mcp.find((m) => m.id === 'desktop-commander');
   const historyMode = section === 'code' ? 'code' : 'chat';
-  const history = conversations.filter((c) => (historyMode === 'code' ? c.mode === 'code' : c.mode !== 'code'));
+  const history = conversations.filter((c) => (historyMode === 'code' ? c.mode === 'code' : c.mode !== 'code' && c.mode !== 'reverse'));
 
   return (
     <Ctx.Provider value={store}>

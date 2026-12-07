@@ -10,7 +10,7 @@ import { nextLevel, parseSlash, slashSuggestions } from '../skillsUtil';
 
 interface Props {
   active: boolean;
-  mode: 'chat' | 'code';
+  mode: 'chat' | 'code' | 'reverse';
   conversationId: string | null;
   onConversation: (id: string) => void;
   pendingAttach: { name: string; path: string; text: string } | null;
@@ -110,14 +110,15 @@ const SUGGEST_CHAT: { i?: IconName; t: string; p: string; m?: ChatMode }[] = [
 ];
 
 const MODES: { id: ChatMode; i: IconName; label: string; title: string }[] = [
-  { id: 'fast', i: 'bolt', label: 'Rapide', title: 'Réponse directe, sans accès aux fichiers : démarre presque immédiatement' },
+  { id: 'fast', i: 'bolt', label: 'Rapide', title: 'Réponse directe ; passe seul en Agent si la demande touche vos fichiers ou votre ordinateur' },
   { id: 'chat', i: 'wrench', label: 'Agent', title: 'L’IA peut lire/écrire vos fichiers et lancer des commandes (plus lent au démarrage)' },
-  { id: 'reason', i: 'bulb', label: 'Raisonnement', title: 'Réflexion pas à pas, sans outils (qwen3 conseillé)' },
+  { id: 'reason', i: 'bulb', label: 'Raisonnement', title: 'Réflexion pas à pas, avec accès aux fichiers (qwen3 conseillé)' },
 ];
 
 function savedMode(): ChatMode {
-  try { const m = localStorage.getItem('kron.chatMode') as ChatMode; if (m === 'fast' || m === 'chat' || m === 'reason') return m; } catch { /* ignore */ }
-  return 'fast';
+  // Nouvelle clé : l'ancien choix par défaut (« Rapide », sans outils) donnait l'impression que Desktop Commander ne marchait pas.
+  try { const m = localStorage.getItem('kron.chatMode2') as ChatMode; if (m === 'fast' || m === 'chat' || m === 'reason') return m; } catch { /* ignore */ }
+  return 'chat';
 }
 
 function Waiting() {
@@ -125,6 +126,13 @@ function Waiting() {
   useEffect(() => { const i = setInterval(() => setT((x) => x + 1), 1000); return () => clearInterval(i); }, []);
   return <div className="small muted">Le modèle lit votre demande… {t} s{t > 20 ? ' (sur processeur, le premier message d’une conversation est le plus long)' : ''}</div>;
 }
+const SUGGEST_REVERSE = [
+  { t: 'Identifier un binaire', p: 'Dans mon dossier Téléchargements, trouve le dernier exécutable ou .app, puis identifie son format, son architecture et ses bibliothèques liées.' },
+  { t: 'Chaînes intéressantes', p: 'Extrais les chaînes de caractères d’un binaire que je vais te donner (chemin complet) et repère URLs, clés, chemins et messages d’erreur.' },
+  { t: 'Analyser une app macOS', p: 'Inspecte une application de /Applications que je vais nommer : Info.plist, exécutable principal, frameworks et droits (entitlements).' },
+  { t: 'Rapport de reverse', p: 'Analyse le binaire dont je te donne le chemin, puis écris un rapport Markdown dans Documents avec tes observations et hypothèses.' },
+];
+
 const SUGGEST_CODE = [
   { t: 'Analyser l’architecture', p: 'Analyse ce projet : identifie son architecture, ses dépendances et ses points d’entrée, puis résume.' },
   { t: 'Corriger les erreurs', p: 'Lance le build ou les tests du projet, analyse les erreurs et propose un plan de corrections.' },
@@ -136,8 +144,8 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
   const { model, models, ollama, refreshConversations, settings, saveSettings, toast, mcp, setModel } = useStore();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [convId, setConvId] = useState<string | null>(conversationId);
-  const [chatMode, setChatModeState] = useState<ChatMode>(mode === 'code' ? 'code' : savedMode());
-  const setChatMode = (m: ChatMode) => { setChatModeState(m); if (mode !== 'code') { try { localStorage.setItem('kron.chatMode', m); } catch { /* ignore */ } } };
+  const [chatMode, setChatModeState] = useState<ChatMode>(mode === 'code' ? 'code' : mode === 'reverse' ? 'reverse' : savedMode());
+  const setChatMode = (m: ChatMode) => { setChatModeState(m); if (mode === 'chat') { try { localStorage.setItem('kron.chatMode2', m); } catch { /* ignore */ } } };
   const [projectFolder, setProjectFolder] = useState<string | undefined>();
   const [input, setInput] = useState('');
   const [preview, setPreview] = useState(false);
@@ -158,7 +166,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
       setMessages(c.messages);
       setProjectFolder(c.projectFolder);
       setSkills(c.skills || []);
-      if (c.mode !== 'code') setChatMode(c.mode);
+      if (mode === 'chat' && c.mode !== 'code' && c.mode !== 'reverse') setChatMode(c.mode);
     });
   }, []);
 
@@ -173,7 +181,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
   const runRef = useRef<string | null>(null);
 
   // Choix automatique du modèle selon le mode (→ 3b, → coder 7b, → qwen3…).
-  const role: ModelRole = mode === 'code' ? 'code' : (chatMode as ModelRole);
+  const role: ModelRole = mode === 'code' || mode === 'reverse' ? 'code' : (chatMode as ModelRole);
   useEffect(() => {
     if (!active || !settings?.autoModel || !models.length) return;
     setModel(pickModel(role, settings, models, model));
@@ -266,7 +274,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
       t = slash.rest;
     }
     const runMode = forcedMode ?? chatMode;
-    if (forcedMode && mode !== 'code') setChatMode(forcedMode);
+    if (forcedMode && mode === 'chat') setChatMode(forcedMode);
     if (!t || runId) return;
     if (!ollama.connected) return toast('Ollama est hors ligne : lancez Ollama puis réessayez.', true);
     if (!models.some((m) => m.name === model)) return toast('Aucun modèle valide sélectionné.', true);
@@ -292,8 +300,10 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
     const f = await kron.dialog.folder();
     if (f) {
       setProjectFolder(f);
+      // Le dossier choisi est ajouté aux dossiers autorisés : sinon l'IA ne pouvait rien y faire.
       if (settings && !settings.allowedFolders.some((a) => f.toLowerCase().startsWith(a.toLowerCase()))) {
-        toast('Ce dossier n’est pas dans les dossiers autorisés : ajoutez-le dans Paramètres pour que l’IA puisse y accéder.', true);
+        await saveSettings({ allowedFolders: [...settings.allowedFolders, f] });
+        toast('Dossier ajouté aux dossiers autorisés : l’IA peut y travailler.');
       }
     }
   }
@@ -301,7 +311,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
   const streamingId = runId ? [...messages].reverse().find((m) => m.role === 'assistant')?.id : null;
   const caps = models.find((m) => m.name === model)?.capabilities || [];
   const dcOk = mcp.find((m) => m.id === 'desktop-commander')?.state === 'connected';
-  const suggestions = mode === 'code' ? SUGGEST_CODE : SUGGEST_CHAT;
+  const suggestions = mode === 'code' ? SUGGEST_CODE : mode === 'reverse' ? SUGGEST_REVERSE : SUGGEST_CHAT;
   const slashList = slashOff ? [] : slashSuggestions(input, skillList);
 
   return (
@@ -310,10 +320,10 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
         {messages.length === 0 ? (
           <div className="welcome">
             <div className="brand-mark">K</div>
-            <h2>{mode === 'code' ? 'Assistant de programmation' : 'Que fait-on aujourd’hui ?'}</h2>
+            <h2>{mode === 'code' ? 'Assistant de programmation' : mode === 'reverse' ? 'Agent Reverse Engineering' : 'Que fait-on aujourd’hui ?'}</h2>
             <p className="muted">
               {model ? <>Modèle : <b>{model}</b>. </> : null}
-              {mode === 'chat' && chatMode === 'fast' ? 'Mode Rapide : réponse directe sans accès aux fichiers. Passez en Agent pour que l’IA agisse sur votre PC.' : mode === 'chat' && chatMode === 'reason' ? 'Mode Raisonnement : réflexion pas à pas, sans accès aux fichiers.' : dcOk ? `L’IA peut agir sur vos fichiers en mode ${settings?.accessMode === 'modify' ? 'modification' : 'lecture seule'}, dans les dossiers autorisés.` : 'Desktop Commander n’est pas connecté : l’IA répondra sans accès à vos fichiers.'}
+              {!dcOk ? 'Desktop Commander n’est pas connecté : l’IA répondra sans accès à vos fichiers.' : mode === 'chat' && chatMode === 'fast' ? 'Mode Rapide : réponse directe ; si la demande touche vos fichiers ou votre ordinateur, Kron passe seul en Agent (Desktop Commander).' : 'Desktop Commander est actif : l’IA agit sur vos fichiers dans les dossiers autorisés, les actions sensibles vous sont soumises.'}
               {caps.length > 0 && !caps.includes('tools') && ' Ce modèle n’a pas de tool calling natif : Kron utilise un protocole texte, moins fiable.'}
             </p>
             {mode === 'code' && (
@@ -380,7 +390,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
             <textarea
               ref={taRef}
               value={input}
-              placeholder={mode === 'code' ? 'Décrivez la tâche sur le projet… (Markdown accepté)' : 'Écrivez à Kron… (Markdown accepté)'}
+              placeholder={mode === 'code' ? 'Décrivez la tâche sur le projet… (Markdown accepté)' : mode === 'reverse' ? 'Donnez un binaire (chemin complet) et ce que vous cherchez…' : 'Écrivez à Kron… (Markdown accepté)'}
               onChange={(e) => { setInput(e.target.value); setSlashIdx(0); setSlashOff(false); }}
               onKeyDown={(e) => {
                 if (slashList.length) {
@@ -401,7 +411,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
               <div className="seg" style={{ marginLeft: 4 }}>
                 {MODES.map((x) => <button key={x.id} className={chatMode === x.id ? 'on' : ''} title={x.title} onClick={() => setChatMode(x.id)}><Icon name={x.i} size={14} /> {x.label}</button>)}
               </div>
-            ) : (
+            ) : mode === 'reverse' ? null : (
               <button className="btn ghost sm mono" onClick={pickFolder} title={projectFolder}><Icon name="folder" size={15} /> {projectFolder ? projectFolder.split(/[\\/]/).pop() : 'Projet…'}</button>
             )}
             <div className="spacer" />

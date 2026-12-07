@@ -51,7 +51,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ],
   // Outils désactivés par défaut : peu utiles pour un modèle 7B et ils alourdissent le prompt.
   disabledTools: [...DEFAULT_DISABLED],
-  settingsVersion: 3,
+  settingsVersion: 4,
   autoModel: true,
   modeModels: { fast: 'qwen2.5:3b', chat: 'qwen2.5-coder:7b', code: 'qwen2.5-coder:7b', reason: 'qwen3:8b', reverse: 'deepseek-coder:6.7b' },
   ghidraPath: '',
@@ -89,7 +89,6 @@ export function loadSettings(): Settings {
     console.error('settings.json illisible, valeurs par défaut utilisées', e);
   }
   s.ollamaUrl = sanitizeOllamaUrl(s.ollamaUrl);
-  s.accessMode = 'modify'; // un ancien réglage « lecture seule » est ignoré
   // Migrations des réglages enregistrés par une version précédente.
   const from = s.settingsVersion || 1;
   if (from < 2) {
@@ -103,8 +102,12 @@ export function loadSettings(): Settings {
     s.ghidraMaxFunctions = s.ghidraMaxFunctions || 300;
     s.ghidraTimeoutSec = s.ghidraTimeoutSec || 900;
   }
-  if (from < 3) {
-    s.settingsVersion = 3;
+  if (from < 4) {
+    // v3 → v4 (1.9.5) : le mode lecture seule n'est plus proposé dans l'interface.
+    s.accessMode = 'modify';
+  }
+  if (from < 4) {
+    s.settingsVersion = 4;
     try { fs.writeFileSync(file, JSON.stringify(s, null, 2)); } catch { /* disque en lecture seule */ }
   }
   if (!s.mcpServers?.some((m) => m.kind === 'bundled-desktop-commander')) {
@@ -123,7 +126,6 @@ export function saveSettings(patch: Partial<Settings>): Settings {
   s.ghidraMaxFunctions = Math.max(1, Math.min(2000, Math.round(s.ghidraMaxFunctions || 300)));
   s.ghidraTimeoutSec = Math.max(60, Math.min(7200, Math.round(s.ghidraTimeoutSec || 900)));
   s.rtkCommands = Array.from(new Set((s.rtkCommands || []).map((c) => String(c).trim()).filter(Boolean))).slice(0, 100);
-  s.accessMode = 'modify'; // toujours en mode Modification (plus de lecture seule)
   cached = s;
   fs.writeFileSync(path.join(ensureDir(dataDir()), 'settings.json'), JSON.stringify(s, null, 2));
   return s;

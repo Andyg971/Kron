@@ -35,11 +35,11 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 
 | Section | Ce que ça fait |
 |---|---|
-| **Chat** | Conversation en streaming, 4 modes (**Rapide**, **Assistant**, **Code**, **Raisonnement**), pièces jointes, rendu Markdown, bouton Arrêter, historique. **Clic droit sur un passage sélectionné** pour y répondre précisément, **skills `/`** (`/caveman`…) et **rtk** pour économiser des tokens. Voir [Répondre à un passage](#répondre-à-un-passage-sélectionné) et [Skills et rtk](#skills-et-rtk--économiser-des-tokens). |
+| **Chat** | Conversation en streaming, 3 modes (**Rapide**, **Agent**, **Raisonnement**) ; Desktop Commander est disponible en Agent et en Raisonnement, et Rapide passe seul en Agent dès que la demande touche vos fichiers, pièces jointes, rendu Markdown, bouton Arrêter, historique. **Clic droit sur un passage sélectionné** pour y répondre précisément, **skills `/`** (`/caveman`…) et **rtk** pour économiser des tokens. Voir [Répondre à un passage](#répondre-à-un-passage-sélectionné) et [Skills et rtk](#skills-et-rtk--économiser-des-tokens). |
 | **Modèles** | Liste des modèles installés, téléchargement avec progression, suppression, chargement/déchargement de la mémoire. |
-| **Code** | Vous choisissez un dossier projet : l'IA l'explore, **propose un plan, attend votre accord**, puis modifie, build et teste. |
+| **Code** | Vous choisissez un dossier projet (il devient automatiquement un dossier autorisé) : l'IA l'explore, crée et modifie les fichiers, puis build et teste. Sans dossier, elle crée le projet sur le Bureau. |
 | **Design** | Trois modes : **maquette web** (HTML/CSS), **écran mobile** (iPhone 390 × 844 ou Android 412 × 915, barre d'état, barre d'onglets et codes du système), **visuel SVG** (logos, icônes, bannières, affiches). Charte graphique imposée au modèle. L'aperçu rend à la taille d'un vrai écran : la page web en 1280 px réduite pour tenir, l'écran mobile dans un châssis de téléphone. Fenêtre séparée en taille réelle, historique des versions, vue code, retouche de l'existant, export `.html`, `.svg`, `.png`. |
-| **Reverse Engineering** | Analyse de pseudo-code Ghidra/IDA, C/C++ ou assembleur : explication, structures, vulnérabilités, rapport `.md`. |
+| **Reverse Engineering** | Onglet **Analyse de code** : pseudo-code Ghidra/IDA, C/C++ ou assembleur (explication, structures, vulnérabilités, rapport `.md`). Onglet **Agent** : l'IA inspecte vos binaires elle-même avec Desktop Commander (`file`, `strings`, `otool`…). |
 | **Fichiers** | Navigation en lecture seule dans vos dossiers autorisés, aperçu, « Joindre au chat ». |
 | **Outils MCP** | État des serveurs, liste des outils (activables un par un), **journal des actions avec annulation**. |
 | **Performances** | CPU, RAM, GPU en direct, modèle chargé (répartition CPU/GPU), bouton **Vérifier l'utilisation GPU** (lance un vrai `ollama ps`). |
@@ -125,7 +125,7 @@ Sur Windows, vous pouvez aussi double-cliquer sur **`Lancer KronAi.cmd`** ; sur 
 1. Vérifiez en haut de l'écran que **Ollama** et **MCP** sont au vert.
 2. Dans **Paramètres**, vérifiez les **dossiers autorisés** (Documents et Bureau par défaut).
 3. Ouvrez **Chat**, choisissez un mode et posez votre question.
-4. Pour que l'IA modifie des fichiers, passez de **Lecture seule** à **Modification** dans la barre du haut. Chaque action sensible vous demandera confirmation.
+4. L'IA peut lire et modifier vos fichiers dans les dossiers autorisés. Chaque action sensible (suppression, déplacement, commande) vous demandera confirmation.
 
 ## Design : maquettes web, écrans mobiles et visuels
 
@@ -276,7 +276,7 @@ Les clés sont chiffrées par votre système (Trousseau sur macOS, DPAPI sur Win
 
 ## Sécurité
 
-- **Lecture seule par défaut.** Le mode Modification s'active volontairement.
+- **Confirmations.** Suppressions, déplacements et commandes vous sont toujours soumis ; les écritures sont sauvegardées et annulables.
 - **Dossiers autorisés** : tout chemin extérieur est bloqué, liens symboliques compris.
 - **Confirmation avec aperçu** (diff, commande, fichiers concernés) pour les écritures, suppressions, déplacements, commandes et arrêts de processus. Les commandes **admin** et **irréversibles** sont signalées en rouge.
 - **Suppression = Corbeille Windows**, jamais définitive.
@@ -323,7 +323,7 @@ Stack : Electron, React, TypeScript, Vite, SDK MCP officiel.
 
 ## Avertissement
 
-Kron donne à une IA la possibilité d'agir sur votre ordinateur. Gardez le mode **Lecture seule** tant que vous n'en avez pas besoin, limitez les dossiers autorisés, et relisez les aperçus avant de confirmer. Les modèles locaux peuvent se tromper.
+Kron donne à une IA la possibilité d'agir sur votre ordinateur. Limitez les dossiers autorisés, et relisez les aperçus avant de confirmer. Les modèles locaux peuvent se tromper.
 
 ---
 
