@@ -5,10 +5,10 @@
 **Un assistant IA 100 % local pour Windows.**
 Vos modèles Ollama, un accès contrôlé à vos fichiers et à PowerShell, et rien ne sort de votre PC.
 
-[![Télécharger pour Windows](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Windows%20(.exe)-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Andyg971/KronAi/releases/latest/download/Installer-Kron.exe)
-[![Télécharger pour macOS](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-macOS%20Apple%20Silicon%20(.dmg)-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Andyg971/KronAi/releases)
+[![Télécharger pour Windows](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Windows%20(.exe)-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Andyg971/Kron/releases/latest/download/Installer-Kron.exe)
+[![Télécharger pour macOS](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-macOS%20Apple%20Silicon%20(.dmg)-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Andyg971/Kron/releases)
 
-Windows 10/11 64 bits · macOS 12+ Apple Silicon · [toutes les versions](https://github.com/Andyg971/KronAi/releases)
+Windows 10/11 64 bits · macOS 12+ Apple Silicon · [toutes les versions](https://github.com/Andyg971/Kron/releases)
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)
 ![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple&logoColor=white)
@@ -63,7 +63,7 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 ### Windows — l'installateur
 
 1. Installez **[Ollama pour Windows](https://ollama.com/download)** et lancez-le. *(Kron sait aussi l'installer pour vous : voir ci-dessous.)*
-2. Téléchargez **[Installer-Kron.exe](https://github.com/Andyg971/KronAi/releases/latest/download/Installer-Kron.exe)**.
+2. Téléchargez **[Installer-Kron.exe](https://github.com/Andyg971/Kron/releases/latest/download/Installer-Kron.exe)**.
 3. Lancez-le : Kron s'installe pour votre utilisateur (aucun droit administrateur) et crée un **raccourci sur le Bureau**.
 4. Ouvrez Kron, puis **Modèles** pour télécharger un modèle (`qwen2.5:3b` pour commencer : léger et rapide).
 
@@ -71,7 +71,7 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 
 ### macOS (Apple Silicon)
 
-Téléchargez le `.dmg` depuis les [Releases](https://github.com/Andyg971/KronAi/releases), ouvrez-le et glissez **Kron** dans *Applications*.
+Téléchargez le `.dmg` depuis les [Releases](https://github.com/Andyg971/Kron/releases), ouvrez-le et glissez **Kron** dans *Applications*.
 
 L'application n'est pas certifiée par Apple (la notarisation demande un compte développeur payant). Sur macOS récent, **le premier lancement est refusé et le système propose de mettre Kron à la corbeille**. C'est attendu, et cela ne veut pas dire que le fichier est abîmé.
 
@@ -100,8 +100,8 @@ Kron vérifie au démarrage (si vous êtes en ligne) s'il existe une Release plu
 Prérequis : **Node.js 20+**, et **Ollama** installé.
 
 ```bash
-git clone https://github.com/Andyg971/KronAi.git
-cd KronAi
+git clone https://github.com/Andyg971/Kron.git
+cd Kron
 npm install      # 2 à 4 min la première fois
 npm start        # compile puis ouvre Kron
 ```

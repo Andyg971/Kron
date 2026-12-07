@@ -433,6 +433,7 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   const wb = `http://127.0.0.1:${(web.address() as any).port}`;
   ghSetup._allowLocalForTests(true);
 
+  ok(update.isRepoUrl('https://github.com/Andyg971/Kron/releases/download/v2/Installer-Kron.exe') && update.isRepoUrl('https://github.com/Andyg971/KronAi/releases/latest') && !update.isRepoUrl('https://github.com/autre/Kron/releases'), 'liens de mise à jour : dépôt Kron et ancien nom KronAi acceptés, autres refusés');
   const up = await update.check(wb + '/api/release', '1.3.4');
   ok(up.available && up.latest === '9.9.9' && /releases/.test(up.url || ''), 'une Release plus récente est signalée');
   ok(process.platform === 'win32' ? /\.exe$/.test(up.download || '') : process.platform === 'darwin' ? /\.dmg$/.test(up.download || '') : true, 'le bon fichier d’installation est proposé pour ce système');
