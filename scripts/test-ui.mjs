@@ -172,7 +172,13 @@ try {
   await until(() => ev("!document.querySelector('.page.design .card .small.muted b')"), 20000);
 
   await ev("[...document.querySelectorAll('nav.nav button')].find(b => b.textContent.includes('Reverse Engineering')).click()");
-  ok(!!(await until(() => ev("[...document.querySelectorAll('button')].some((b) => /Installer Ghidra/.test(b.textContent))"), 45000)), 'le bandeau « Installer Ghidra » est proposé quand Ghidra manque');
+  // Selon la machine, Ghidra ou Java peuvent déjà être installés (machines GitHub) : le bandeau doit alors
+  // proposer ce qui manque, ou ne pas s'afficher si rien ne manque.
+  const plan = await ev("window.kron.ghsetup.plan().then((p) => JSON.stringify(p)).catch((e) => 'ERREUR ' + e)");
+  const p = (() => { try { return JSON.parse(plan); } catch { return null; } })();
+  const want = !p ? null : p.needGhidra ? /Installer Ghidra/ : p.needJava ? /Installer Java/ : null;
+  const banner = want ? await until(() => ev(`[...document.querySelectorAll('button')].some((b) => ${want}.test(b.textContent))`), 15000) : !!p;
+  ok(!!banner, `le bandeau d’installation propose ce qui manque (${p ? `Ghidra ${p.needGhidra ? 'absent' : 'présent'}, Java ${p.needJava ? 'à installer' : 'ok'}` : plan})`);
   const errs = await ev('window.__errs');
   ok(errs.length === 0, `aucune erreur JavaScript dans l'interface${errs.length ? ' : ' + errs.join(' | ') : ''}`);
 } catch (e) {
