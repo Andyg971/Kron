@@ -18,10 +18,15 @@ const api = {
   mcp: { status: invoke('mcp:status'), tools: invoke('mcp:tools'), reconnect: invoke('mcp:reconnect'), log: invoke('mcp:log'), call: invoke('mcp:call'), onChanged: on('mcp:changed') },
   agent: { run: invoke('agent:run'), abort: invoke('agent:abort'), onEvent: on('agent:event') },
   confirm: { respond: invoke('confirm:respond'), onRequest: on('confirm:request'), onCancel: on('confirm:cancel') },
-  conv: { list: invoke('conv:list'), get: invoke('conv:get'), delete: invoke('conv:delete'), rename: invoke('conv:rename') },
+  conv: { list: invoke('conv:list'), get: invoke('conv:get'), delete: invoke('conv:delete'), rename: invoke('conv:rename'), search: invoke('conv:search'), export: invoke('conv:export') },
   skills: { list: invoke('skills:list'), save: invoke('skills:save'), remove: invoke('skills:delete'), openFolder: invoke('skills:open-folder') },
+  tasks: { list: invoke('tasks:list'), save: invoke('tasks:save'), remove: invoke('tasks:delete'), run: invoke('tasks:run'), onChanged: on('tasks:changed') },
+  whisper: { status: invoke('whisper:status'), transcribe: invoke('whisper:transcribe'), openFolder: invoke('whisper:open-folder') },
+  compare: { run: invoke('compare:run'), cancel: invoke('compare:cancel'), onEvent: on('compare:event') },
+  prompts: { list: invoke('prompts:list'), save: invoke('prompts:save'), remove: invoke('prompts:delete') },
   rtk: { status: invoke('rtk:status'), gain: invoke('rtk:gain') },
-  journal: { list: invoke('journal:list'), undo: invoke('journal:undo'), openFolder: invoke('journal:open-folder') },
+  index: { status: invoke('index:status'), build: invoke('index:build'), cancel: invoke('index:cancel'), onEvent: on('index:event') },
+  journal: { list: invoke('journal:list'), undo: invoke('journal:undo'), undoRun: invoke('journal:undo-run'), openFolder: invoke('journal:open-folder') },
   system: { stats: invoke('system:stats') },
   fs: { list: invoke('fs:list'), read: invoke('fs:read'), reveal: invoke('fs:reveal') },
   dialog: { folder: invoke('dialog:folder'), attach: invoke('dialog:attach'), save: invoke('dialog:save'), binary: invoke('dialog:binary') },
@@ -49,6 +54,11 @@ const api = {
     onThinking: on('design:thinking'),
   },
   app: { info: invoke('app:info') },
+  quick: {
+    hide: invoke('quick:hide'), pending: invoke('quick:pending'), shortcutStatus: invoke('quick:shortcut-status'), openInApp: invoke('quick:open-in-app'),
+    onOpen: on('quick:open'),
+  },
+  nav: { onConversation: on('nav:conversation') },
 };
 
 contextBridge.exposeInMainWorld('kron', api);

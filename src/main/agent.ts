@@ -8,8 +8,9 @@ import { evaluate, buildPreview, expandPath, isInsideAllowed } from './security'
 import { appendJournal, prepareUndo } from './journal';
 import { loadSettings, saveSettings, saveConversation, getConversation, uid } from './store';
 import * as rtk from './rtk';
+import * as semantic from './semantic';
 import { skillPrompt, sanitizeActive } from './skills';
-import type { ActiveSkill, AgentEvent, ChatMessage, ChatMode, ConfirmRequest, Conversation, QuotedPassage, ToolCallRecord } from '../shared/types';
+import type { ActiveSkill, AgentEvent, ChatMessage, ChatMode, ConfirmRequest, Conversation, ImageAttachment, QuotedPassage, ToolCallRecord } from '../shared/types';
 
 export type Emit = (e: AgentEvent) => void;
 export type Confirm = (req: ConfirmRequest, signal: AbortSignal) => Promise<boolean>;
@@ -71,6 +72,7 @@ export function systemPrompt(mode: ChatMode, conv: Conversation, nativeTools: bo
       conv.projectFolder ? `Project folder: ${conv.projectFolder}` : `No project folder chosen: create the project in a new folder on the Desktop (${path.join(os.homedir(), 'Desktop')}/<ProjectName>) and work there.`,
       'Workflow: explore what exists, then create/modify the files yourself with the tools and run build/tests if available. Ask first only before deleting or rewriting large parts.',
     );
+    if (toolsAvailable && mcp.findTool('search_project')?.exposed) lines.push('To locate code by meaning (not exact names), call search_project with the project folder.');
   }
   if (mode === 'reverse') {
     lines.push('Context: reverse engineering for the user, a developer and pentester, on binaries they own or are authorized to test. Inspect files with tools (file, strings, otool/objdump, xxd, hexdump…), label inferences as hypotheses.');
@@ -183,6 +185,46 @@ export interface RunInput {
   quotes?: QuotedPassage[];
   /** skills actifs pour cette conversation (ex. caveman) */
   skills?: ActiveSkill[];
+  /** captures d'écran jointes : lues par un modèle de vision, puis transmises en texte */
+  images?: ImageAttachment[];
+}
+
+const MAX_IMAGES = 4;
+/** ≈ 15 Mo d'image : au-delà, c'est rarement une capture d'écran */
+const MAX_IMAGE_B64 = 20_000_000;
+
+export function sanitizeImages(list: unknown): ImageAttachment[] {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, MAX_IMAGES)
+    .map((i: any) => ({ name: String(i?.name ?? 'image').slice(0, 120), data: String(i?.data ?? '').replace(/^data:[^,]*,/, '') }))
+    .filter((i) => i.data.length > 0 && i.data.length <= MAX_IMAGE_B64 && /^[A-Za-z0-9+/=\s]+$/.test(i.data.slice(0, 2000)));
+}
+
+/**
+ * Fait lire les images par un modèle de vision : le modèle du chat s'il en est un, sinon celui des réglages.
+ * Le texte obtenu rejoint la demande : n'importe quel modèle (et l'agent avec ses outils) peut ensuite s'en servir.
+ */
+export async function readImages(images: ImageAttachment[], question: string, chatModel: string, signal: AbortSignal): Promise<{ text: string; model: string }> {
+  const s = loadSettings();
+  const own = (await ollama.capabilities(chatModel)).includes('vision');
+  const model = own ? chatModel : s.visionModel;
+  if (!own && !(await ollama.capabilities(model)).includes('vision')) {
+    throw new Error(`Pour lire une image, il faut un modèle de vision : téléchargez « ${model} » dans Modèles (ou choisissez-en un autre dans Paramètres → Modèle de vision).`);
+  }
+  const blocks: string[] = [];
+  for (const img of images) {
+    let out = '';
+    const prompt = [
+      'Transcribe ALL the text visible in this image exactly, keeping line breaks (error messages, code, paths and numbers verbatim).',
+      'Then describe in one or two sentences what the image shows (application, window, dialog, chart…).',
+      `Context: the user asks « ${question.slice(0, 500)} ». Answer in the user's language. Do not answer the question itself.`,
+    ].join('\n');
+    for await (const ch of ollama.chat({ model, messages: [{ role: 'user', content: prompt, images: [img.data] }], signal })) out += ch.content;
+    blocks.push(`<image_text name="${img.name.replace(/"/g, '')}" read_by="${model}">\n${out.trim()}\n</image_text>`);
+  }
+  // Un seul gros modèle en mémoire : le modèle de vision laisse la place au modèle du chat.
+  if (!own && s.unloadOnSwitch) await ollama.unload(model);
+  return { text: blocks.join('\n\n'), model };
 }
 
 export async function run(input: RunInput, emit: Emit, confirm: Confirm): Promise<void> {
@@ -208,15 +250,24 @@ export async function run(input: RunInput, emit: Emit, confirm: Confirm): Promis
   }
   if (input.skills !== undefined) conv.skills = sanitizeActive(input.skills);
   const quotes = sanitizeQuotes(input.quotes);
+  const images = sanitizeImages(input.images);
+  // Mode Code avec un projet indexé : les passages les plus proches de la demande accompagnent le message.
+  const projectCtx = input.mode === 'code' && conv.projectFolder ? await semantic.contextFor(conv.projectFolder, input.text).catch(() => '') : '';
+  const files = input.attachments?.length ? input.attachments.map((a) => `<attached_file name="${a.name}" path="${a.path}">\n${a.text}\n</attached_file>`).join('\n\n') : '';
+  const extra = [projectCtx, files].filter(Boolean).join('\n\n');
 
   const user: ChatMessage = {
     id: uid('m_'),
     role: 'user',
     content: input.text,
+    runId: input.runId,
     createdAt: Date.now(),
     ...(quotes.length ? { quotes } : {}),
-    attachments: input.attachments?.map((a) => ({ name: a.name, path: a.path, chars: a.text.length })),
-    attachmentText: input.attachments?.length ? input.attachments.map((a) => `<attached_file name="${a.name}" path="${a.path}">\n${a.text}\n</attached_file>`).join('\n\n') : undefined,
+    attachments: [
+      ...(input.attachments || []).map((a) => ({ name: a.name, path: a.path, chars: a.text.length })),
+      ...images.map((i) => ({ name: i.name, path: 'image', chars: 0 })),
+    ],
+    attachmentText: extra || undefined,
   };
   conv.messages.push(user);
   saveConversation(conv);
@@ -226,6 +277,14 @@ export async function run(input: RunInput, emit: Emit, confirm: Confirm): Promis
     // Un seul gros modèle en mémoire à la fois (32 Go de RAM partagés avec la Radeon intégrée).
     if (s.unloadOnSwitch && lastModel && lastModel !== input.model) await ollama.unload(lastModel);
     lastModel = input.model;
+
+    if (images.length) {
+      const read = await readImages(images, input.text, input.model, ctrl.signal);
+      user.attachmentText = [user.attachmentText, read.text].filter(Boolean).join('\n\n');
+      user.attachments = user.attachments?.map((a) => (a.path === 'image' ? { ...a, chars: read.text.length } : a));
+      saveConversation(conv);
+      emit({ type: 'message-update', runId: input.runId, message: user });
+    }
 
     const caps = await ollama.capabilities(input.model);
     // Rapide reste sans outils (plus rapide) sauf si la demande concerne l'ordinateur : on passe alors en Agent.
@@ -364,7 +423,7 @@ type GuardResult = { status: 'done' | 'error' | 'blocked' | 'denied'; text: stri
 /** Seul point d'entrée pour exécuter un outil : sécurité, confirmation, sauvegarde d'annulation, journal. */
 async function guardedCall(name: string, args: any, tool: { readOnly?: boolean; native?: boolean; server?: string }, ctx: GuardCtx): Promise<GuardResult> {
   const s = loadSettings();
-  const meta = { model: ctx.model, conversationId: ctx.conversationId };
+  const meta = { model: ctx.model, conversationId: ctx.conversationId, ...(ctx.fromAgent ? { runId: ctx.runId } : {}) };
   const d = evaluate(name, args, s, { readOnlyHint: tool.readOnly, foreign: !tool.native && tool.server !== 'desktop-commander' });
   if (!d.allowed) {
     appendJournal({ tool: name, args, outcome: 'blocked', detail: d.blockReason, ...meta });

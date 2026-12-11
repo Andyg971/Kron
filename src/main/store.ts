@@ -2,7 +2,7 @@ import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import type { Conversation, ConversationSummary, Settings } from '../shared/types';
+import type { Conversation, ConversationHit, ConversationSummary, Settings } from '../shared/types';
 
 export function dataDir(...p: string[]) {
   const dir = path.join(app.getPath('userData'), ...p);
@@ -59,6 +59,12 @@ export const DEFAULT_SETTINGS: Settings = {
   ghidraTimeoutSec: 900,
   useRtk: true,
   rtkCommands: [...RTK_DEFAULT_COMMANDS],
+  embedModel: 'nomic-embed-text',
+  quickShortcut: 'CommandOrControl+Shift+Space',
+  visionModel: 'qwen2.5vl:3b',
+  whisperPath: '',
+  whisperModel: '',
+  whisperLanguage: 'fr',
 };
 
 /** N'accepte qu'une URL Ollama locale : les fichiers ne doivent jamais partir vers un service externe. */
@@ -126,6 +132,12 @@ export function saveSettings(patch: Partial<Settings>): Settings {
   s.ghidraMaxFunctions = Math.max(1, Math.min(2000, Math.round(s.ghidraMaxFunctions || 300)));
   s.ghidraTimeoutSec = Math.max(60, Math.min(7200, Math.round(s.ghidraTimeoutSec || 900)));
   s.rtkCommands = Array.from(new Set((s.rtkCommands || []).map((c) => String(c).trim()).filter(Boolean))).slice(0, 100);
+  s.embedModel = String(s.embedModel || '').trim() || DEFAULT_SETTINGS.embedModel;
+  s.quickShortcut = String(s.quickShortcut ?? '').trim().slice(0, 60);
+  s.visionModel = String(s.visionModel || '').trim() || DEFAULT_SETTINGS.visionModel;
+  s.whisperPath = String(s.whisperPath ?? '').trim();
+  s.whisperModel = String(s.whisperModel ?? '').trim();
+  s.whisperLanguage = /^([a-z]{2,3}|auto)$/.test(String(s.whisperLanguage ?? '').trim()) ? String(s.whisperLanguage).trim() : DEFAULT_SETTINGS.whisperLanguage;
   cached = s;
   fs.writeFileSync(path.join(ensureDir(dataDir()), 'settings.json'), JSON.stringify(s, null, 2));
   return s;
@@ -145,6 +157,37 @@ export function listConversations(): ConversationSummary[] {
     } catch { /* fichier corrompu ignoré */ }
   }
   return out.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/** Minuscules et sans accents : « Écrire » trouve « ecrire ». Sur du texte NFC, la longueur ne change pas. */
+const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+const SNIPPET_RADIUS = 60;
+const MAX_HITS = 50;
+
+/** Cherche dans les titres et le texte des messages (pas dans les sorties d'outils). */
+export function searchConversations(query: string): ConversationHit[] {
+  const q = fold(query.trim());
+  if (q.length < 2) return [];
+  const hits: ConversationHit[] = [];
+  for (const f of fs.readdirSync(convDir())) {
+    if (!f.endsWith('.json')) continue;
+    let c: Conversation;
+    try { c = JSON.parse(fs.readFileSync(path.join(convDir(), f), 'utf8')); } catch { continue; }
+    let snippet = '';
+    for (const m of c.messages) {
+      if (m.role !== 'user' && m.role !== 'assistant') continue;
+      const i = fold(m.content).indexOf(q);
+      if (i < 0) continue;
+      const start = Math.max(0, i - SNIPPET_RADIUS);
+      const end = Math.min(m.content.length, i + q.length + SNIPPET_RADIUS);
+      snippet = (start ? '…' : '') + m.content.slice(start, end).replace(/\s+/g, ' ') + (end < m.content.length ? '…' : '');
+      break;
+    }
+    if (!snippet && !fold(c.title).includes(q)) continue;
+    hits.push({ id: c.id, title: c.title, mode: c.mode, model: c.model, updatedAt: c.updatedAt, snippet });
+  }
+  return hits.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_HITS);
 }
 
 export function getConversation(id: string): Conversation | null {

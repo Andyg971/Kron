@@ -42,6 +42,26 @@ export interface Settings {
   useRtk: boolean;
   /** préfixes de commandes concernées par rtk */
   rtkCommands: string[];
+  /** modèle Ollama d'embedding pour la recherche par le sens dans un projet */
+  embedModel: string;
+  /** raccourci clavier global de la question rapide (format Electron, vide = désactivé) */
+  quickShortcut: string;
+  /** modèle Ollama de vision qui lit les images jointes quand le modèle du chat ne sait pas le faire */
+  visionModel: string;
+  /** programme whisper.cpp (vide = « whisper-cli » trouvé dans le PATH) */
+  whisperPath: string;
+  /** modèle ggml de Whisper (vide = premier .bin du dossier des modèles de Kron) */
+  whisperModel: string;
+  /** langue parlée : code ISO (fr, en…) ou « auto » */
+  whisperLanguage: string;
+}
+
+export interface WhisperStatus {
+  found: boolean;
+  binary?: string;
+  model?: string;
+  modelsFolder: string;
+  error?: string;
 }
 
 export type ModelRole = keyof Settings['modeModels'];
@@ -137,6 +157,9 @@ export interface RtkStatus {
   note?: string;
 }
 
+/** Image jointe à une demande (PNG ou JPEG, en base64 sans préfixe data:). */
+export interface ImageAttachment { name: string; data: string }
+
 export interface ChatMessage {
   id: string;
   role: 'system' | 'user' | 'assistant' | 'tool';
@@ -150,6 +173,8 @@ export interface ChatMessage {
   attachmentText?: string;
   /** passages cités auxquels ce message répond */
   quotes?: QuotedPassage[];
+  /** message utilisateur : identifiant de la tâche qu'il a lancée (voir JournalEntry.runId) */
+  runId?: string;
   createdAt: number;
   stats?: { evalCount?: number; evalDurationMs?: number; tokensPerSec?: number };
   aborted?: boolean;
@@ -177,6 +202,9 @@ export interface ConversationSummary {
   updatedAt: number;
 }
 
+/** Résultat de recherche dans l'historique : extrait autour du texte trouvé (vide si seul le titre correspond). */
+export interface ConversationHit extends ConversationSummary { snippet: string }
+
 export type RiskLevel = 'safe' | 'write' | 'destructive' | 'admin' | 'irreversible';
 
 export interface ConfirmRequest {
@@ -201,7 +229,86 @@ export interface JournalEntry {
   detail?: string;
   model?: string;
   conversationId?: string;
+  /** tâche de l'agent (un envoi de message) qui a lancé l'action : permet de tout annuler d'un coup */
+  runId?: string;
   undo?: { kind: 'restore-file' | 'delete-created' | 'move-back' | 'trash'; files: string[]; backupDir?: string; done?: boolean; from?: string; to?: string };
+}
+
+// ---------- Recherche par le sens dans un projet ----------
+
+export interface IndexStatus {
+  folder: string;
+  indexed: boolean;
+  files: number;
+  chunks: number;
+  model?: string;
+  updatedAt?: number;
+}
+
+export interface IndexEvent {
+  folder: string;
+  phase: 'scan' | 'embed' | 'done' | 'error';
+  done: number;
+  total: number;
+  error?: string;
+}
+
+export interface SearchHit {
+  path: string;
+  startLine: number;
+  endLine: number;
+  score: number;
+  text: string;
+}
+
+// ---------- Tâches planifiées ----------
+
+export interface ScheduledTask {
+  id: string;
+  name: string;
+  /** demande envoyée à l'IA */
+  prompt: string;
+  /** « fast » : réponse seule ; « chat » : agent avec accès aux fichiers */
+  mode: 'fast' | 'chat';
+  /** heure locale HH:MM */
+  time: string;
+  /** jours de la semaine, 0 = dimanche */
+  days: number[];
+  enabled: boolean;
+  lastRun?: number;
+  lastConversationId?: string;
+  lastError?: string;
+  running?: boolean;
+}
+
+// ---------- Comparaison de modèles ----------
+
+export interface CompareStats {
+  totalMs: number;
+  /** délai avant le premier mot (inclut le chargement du modèle) */
+  firstTokenMs?: number;
+  evalCount?: number;
+  tokensPerSec?: number;
+}
+
+export type CompareEvent =
+  | { type: 'start'; id: string; index: number; model: string }
+  | { type: 'token'; id: string; index: number; content: string }
+  | { type: 'done'; id: string; index: number; stats: CompareStats }
+  | { type: 'error'; id: string; index: number; error: string }
+  | { type: 'end'; id: string };
+
+/** Modèle de demande réutilisable ; le texte peut contenir des variables {nom}. */
+export interface PromptTemplate { id: string; title: string; text: string }
+
+/** Bilan de l'annulation d'une tâche entière. */
+export interface RunUndoReport {
+  undone: string[];
+  failed: string[];
+  /** suppressions envoyées à la Corbeille : à restaurer à la main */
+  manual: string[];
+  /** commandes exécutées, que Kron ne sait pas annuler */
+  commands: string[];
 }
 
 export type AgentEvent =
@@ -270,6 +377,8 @@ export interface GhidraStatus {
   javaHome?: string;
   javaRequired?: number;   // version minimale annoncée par la documentation de Ghidra
   javaOk?: boolean;        // le Java détecté suffit-il ?
+  /** le Java détecté est un JRE (sans javac) : Ghidra exige un JDK */
+  javaIsJre?: boolean;
   error?: string;
   /** emplacements examinés (affichés pour aider au diagnostic) */
   searched: string[];
@@ -322,6 +431,7 @@ export interface GhidraInstallPlan {
   ghidraVersion?: string;
   java: string | null;
   javaOk: boolean;
+  javaIsJre: boolean;
   javaRequired: number;
   needGhidra: boolean;
   needJava: boolean;

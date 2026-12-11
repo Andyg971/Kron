@@ -2,6 +2,8 @@
 const fs = require('fs'); const path = require('path'); const os = require('os');
 const root = process.env.KRON_TEST_DIR;
 module.exports = {
+  // Raccourcis globaux : « Ctrl+Pris » est déjà utilisé par une autre application, un nom inconnu est invalide.
+  globalShortcut: { register: (acc) => { if (/Inconnu/.test(acc)) throw new Error('invalid accelerator'); return !/Pris/.test(acc); }, unregister: () => {}, unregisterAll: () => {} },
   // Un seul écran 1920x1080 pour les tests de mémorisation de la fenêtre.
   screen: {
     getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }),

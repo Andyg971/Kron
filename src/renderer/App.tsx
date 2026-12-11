@@ -1,8 +1,12 @@
 import React, { Suspense, lazy, createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Icon, type IconName } from './components/Icon';
 import { kron, modelRole } from './api';
+import { isChatModel } from './modelPick';
 import { applyTheme, loadTheme, type Theme } from './theme';
-import type { ConversationSummary, McpServerStatus, OllamaModel, OllamaStatus, Settings } from '../shared/types';
+import type { ConversationHit, ConversationSummary, McpServerStatus, OllamaModel, OllamaStatus, Settings } from '../shared/types';
+import { cleanError } from './errors';
+
+const SEARCH_DEBOUNCE_MS = 200;
 import { ConfirmHost } from './components/ConfirmHost';
 import { OllamaSetup } from './components/OllamaSetup';
 import { UpdateBanner } from './components/UpdateBanner';
@@ -54,6 +58,8 @@ const NAV: { id: Section; label: string; ico: string }[] = [
 
 export function App() {
   const [section, setSection] = useState<Section>('chat');
+  const [reverseOpened, setReverseOpened] = useState(false);
+  useEffect(() => { if (section === 'reverse') setReverseOpened(true); }, [section]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [models, setModels] = useState<OllamaModel[]>([]);
   const [ollama, setOllama] = useState<OllamaStatus>({ connected: false });
@@ -88,6 +94,10 @@ export function App() {
     refreshConversations();
     kron.mcp.status().then(setMcp);
     const off = kron.mcp.onChanged((s) => { if (s) setMcp(s); else kron.mcp.status().then(setMcp); });
+    // « Ouvrir dans Kron » depuis la question rapide.
+    const offNav = kron.nav.onConversation((id: string) => { refreshConversations(); if (id) go('chat', { conversationId: id }); });
+    // Une tâche planifiée vient d'écrire une conversation.
+    const offTasks = kron.tasks.onChanged(() => refreshConversations());
     const t = setInterval(async () => {
       const st = await kron.ollama.status();
       setOllama((prev) => {
@@ -95,12 +105,13 @@ export function App() {
         return JSON.stringify(prev) === JSON.stringify(st) ? prev : st;
       });
     }, 5000);
-    return () => { off(); clearInterval(t); };
+    return () => { off(); offNav(); offTasks(); clearInterval(t); };
   }, []);
 
   // Ne jamais supposer qu'un modèle est installé : si le modèle choisi n'existe pas, on prend le premier disponible.
   useEffect(() => {
-    if (models.length && !models.some((m) => m.name === model)) setModelState(models[0].name);
+    const chat = models.filter(isChatModel);
+    if (chat.length && !chat.some((m) => m.name === model)) setModelState(chat[0].name);
   }, [models]);
 
   // Préchargement du modèle sélectionné : la première question n'attend plus le chargement (~5 Go).
@@ -139,7 +150,23 @@ export function App() {
   const store: Store = { settings, saveSettings, models, refreshModels, ollama, mcp, model, setModel, warm, conversations, refreshConversations, go, toast };
   const dc = mcp.find((m) => m.id === 'desktop-commander');
   const historyMode = section === 'code' ? 'code' : 'chat';
-  const history = conversations.filter((c) => (historyMode === 'code' ? c.mode === 'code' : c.mode !== 'code' && c.mode !== 'reverse'));
+  const inMode = (c: ConversationSummary) => (historyMode === 'code' ? c.mode === 'code' : c.mode !== 'code' && c.mode !== 'reverse');
+  const [query, setQuery] = useState('');
+  const [hits, setHits] = useState<ConversationHit[] | null>(null);
+  useEffect(() => {
+    if (query.trim().length < 2) { setHits(null); return; }
+    let stale = false;
+    const t = setTimeout(async () => { const r = await kron.conv.search(query); if (!stale) setHits(r); }, SEARCH_DEBOUNCE_MS);
+    return () => { stale = true; clearTimeout(t); };
+  }, [query, conversations]);
+  const history: (ConversationSummary & { snippet?: string })[] = (hits ?? conversations).filter(inMode);
+
+  async function exportConv(id: string) {
+    try {
+      const p = await kron.conv.export(id);
+      if (p) toast(`Conversation exportée : ${p}`);
+    } catch (e: any) { toast(cleanError(e), true); }
+  }
 
   return (
     <Ctx.Provider value={store}>
@@ -165,11 +192,18 @@ export function App() {
                 <span>{section === 'code' ? 'Projets récents' : 'Historique'}</span>
                 <button className="btn ghost sm" title="Nouvelle conversation" onClick={() => go(section, { conversationId: null })} aria-label="Nouvelle conversation"><Icon name="plus" size={16} /></button>
               </div>
+              <div className="history-search">
+                <Icon name="search" size={14} />
+                <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher dans l’historique" aria-label="Rechercher dans l’historique"
+                  onKeyDown={(e) => { if (e.key === 'Escape') setQuery(''); }} />
+                {query && <button className="x" title="Effacer" onClick={() => setQuery('')}>✕</button>}
+              </div>
               <div className="history">
-                {history.length === 0 && <div className="muted small" style={{ padding: '4px 10px' }}>Aucune conversation</div>}
+                {history.length === 0 && <div className="muted small" style={{ padding: '4px 10px' }}>{hits ? 'Aucun résultat' : 'Aucune conversation'}</div>}
                 {history.map((c) => (
                   <div key={c.id} className={`history-item ${activeConv[section] === c.id ? 'active' : ''}`} onClick={() => go(section, { conversationId: c.id })} title={c.title}>
-                    <span className="t">{c.title}</span>
+                    <span className="t">{c.title}{c.snippet && <span className="snip">{c.snippet}</span>}</span>
+                    <button className="x" title="Exporter en Markdown" aria-label="Exporter en Markdown" onClick={(e) => { e.stopPropagation(); exportConv(c.id); }}><Icon name="file" size={13} /></button>
                     <button className="x" title="Supprimer" onClick={async (e) => {
                       e.stopPropagation();
                       if (!confirm(`Supprimer la conversation « ${c.title} » ?`)) return;
@@ -197,7 +231,8 @@ export function App() {
             <Suspense fallback={null}>
             {section === 'models' && <ModelsPage />}
             {section === 'design' && <DesignPage />}
-            {section === 'reverse' && <ReversePage />}
+            {/* Gardée montée une fois ouverte : la décompilation Ghidra survit aux changements de section */}
+            {reverseOpened && <div style={{ display: section === 'reverse' ? 'contents' : 'none' }}><ReversePage active={section === 'reverse'} /></div>}
             {section === 'explorer' && <ExplorerPage />}
             {section === 'mcp' && <McpPage />}
             {section === 'perf' && <PerformancePage />}
@@ -234,13 +269,13 @@ function TopBar({ section }: { section: Section }) {
         {settings?.autoModel && <span className="tag info" title="Kron choisit le modèle selon le mode (Paramètres → Modèle par mode). Vous pouvez quand même en choisir un autre ici.">auto</span>}
         <select className="select" value={model} onChange={(e) => setModel(e.target.value)} disabled={!models.length}>
           {!models.length && <option>{ollama.connected ? 'Aucun modèle installé' : 'Ollama hors ligne'}</option>}
-          {models.map((m) => (
+          {models.filter(isChatModel).map((m) => (
             <option key={m.name} value={m.name}>
               {m.loaded ? '● ' : '○ '}{m.name}{modelRole(m.name) ? ` — ${modelRole(m.name)}` : ''}{m.capabilities?.includes('tools') ? '' : ' (outils : mode texte)'}
             </option>
           ))}
         </select>
-        {ollama.connected && model && <span className={`tag ${warm === 'ready' ? 'ok' : 'warn'}`} title="Le modèle est préchargé en mémoire pour répondre plus vite">{warm === 'ready' ? 'prêt' : 'chargement…'}</span>}
+        {ollama.connected && models.some((m) => m.name === model) && <span className={`tag ${warm === 'ready' ? 'ok' : 'warn'}`} title="Le modèle est préchargé en mémoire pour répondre plus vite">{warm === 'ready' ? 'prêt' : 'chargement…'}</span>}
         <button className="btn ghost sm" title="Actualiser la liste des modèles" onClick={refreshModels} aria-label="Actualiser la liste des modèles"><Icon name="refresh" size={15} /></button>
 </div>
     </header>

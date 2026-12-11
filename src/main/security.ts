@@ -24,6 +24,7 @@ export const PATH_ARGS: Record<string, string[]> = {
   ghidra_functions: ['path'],
   ghidra_decompile: ['path'],
   ghidra_strings: ['path'],
+  search_project: ['path'],
 };
 
 const READ_ONLY_TOOLS = new Set([
@@ -32,6 +33,8 @@ const READ_ONLY_TOOLS = new Set([
   'get_usage_stats', 'get_recent_tool_calls',
   // Outils Ghidra de Kron : ils lisent le binaire et écrivent seulement dans le dossier temporaire de Kron.
   'ghidra_analyze', 'ghidra_functions', 'ghidra_decompile', 'ghidra_strings',
+  // Recherche par le sens : lit le projet et écrit seulement l'index dans le dossier de données de Kron.
+  'search_project',
 ]);
 
 const WRITE_TOOLS = new Set(['write_file', 'write_pdf', 'edit_block', 'create_directory']);

@@ -47,7 +47,7 @@ export function GhidraSetup({ onDone }: { onDone?: () => void }) {
       <div style={{ fontWeight: 600, marginBottom: 6 }}>{what} {plan.needGhidra && plan.needJava ? 'ne sont pas installés' : 'n’est pas installé'}</div>
       <div className="small" style={{ marginBottom: 8 }}>
         {plan.needGhidra && <>Ghidra (outil gratuit de la NSA) décompile les binaires. </>}
-        {plan.needJava && <>Il demande un <b>JDK {plan.javaRequired}</b>{plan.java ? <> — Java {plan.java} détecté, trop ancien</> : <> — aucun Java détecté</>}. </>}
+        {plan.needJava && <>Il demande un <b>JDK {plan.javaRequired}</b>{plan.java ? <> — Java {plan.java} détecté, {plan.javaIsJre ? 'mais c’est un JRE' : 'trop ancien'}</> : <> — aucun Java détecté</>}. </>}
         L’installation télécharge {plan.needGhidra ? <>≈ 540 Mo dans <span className="mono">{plan.installDir}</span></> : 'le JDK'}
         {plan.needJava && !manualJava ? <> puis lance <span className="mono">{plan.javaInstaller.command}</span></> : null}. Une confirmation vous sera demandée.
       </div>

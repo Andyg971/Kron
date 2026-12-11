@@ -1,9 +1,10 @@
 import { GhidraSetup } from '../components/GhidraSetup';
 import { SkillsSettings } from '../components/SkillsSettings';
+import { TasksSettings } from '../components/TasksSettings';
 import React, { useEffect, useState } from 'react';
 import { kron } from '../api';
 import { useStore } from '../App';
-import type { GhidraStatus, McpServerConfig, ModelRole } from '../../shared/types';
+import type { GhidraStatus, McpServerConfig, ModelRole, WhisperStatus } from '../../shared/types';
 import { ROLE_LABEL } from '../modelPick';
 
 function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
@@ -23,6 +24,11 @@ export function SettingsPage() {
   useEffect(() => { kron.app.info().then(setInfo); }, []);
   useEffect(() => { setGhPath(settings?.ghidraPath || ''); }, [settings?.ghidraPath]);
   useEffect(() => { kron.ghidra.status().then(setGh); }, []);
+  const [shortcut, setShortcut] = useState<{ active: string; error?: string } | null>(null);
+  useEffect(() => { kron.quick.shortcutStatus().then(setShortcut); }, []);
+  const [whisperSt, setWhisperSt] = useState<WhisperStatus | null>(null);
+  const refreshWhisper = () => kron.whisper.status().then(setWhisperSt).catch(() => {});
+  useEffect(() => { refreshWhisper(); }, []);
 
   async function detectGhidra(path?: string) {
     setGhBusy(true);
@@ -104,6 +110,7 @@ export function SettingsPage() {
         <div className="grid g2">
           <label className="field">URL d’Ollama (localhost uniquement)
             <input className="input mono" defaultValue={settings.ollamaUrl} onBlur={(e) => saveSettings({ ollamaUrl: e.target.value })} />
+            <span className="small muted">Adresse du serveur Ollama qui fait tourner les modèles. Par défaut : http://127.0.0.1:11434. Les serveurs distants sont refusés.</span>
           </label>
           <label className="field">Taille du contexte (num_ctx)
             <select className="select" value={settings.numCtx} onChange={(e) => saveSettings({ numCtx: +e.target.value })}>
@@ -112,6 +119,15 @@ export function SettingsPage() {
           </label>
           <label className="field">Température : {settings.temperature}
             <input type="range" min={0} max={1.2} step={0.1} value={settings.temperature} onChange={(e) => saveSettings({ temperature: +e.target.value })} />
+            <span className="small muted">Niveau d’aléa des réponses. Bas (0–0.3) : précis et stable, idéal pour le code. Haut (0.8+) : plus créatif, mais plus d’erreurs.</span>
+          </label>
+          <label className="field">Modèle d’embedding (recherche dans un projet)
+            <input className="input mono" defaultValue={settings.embedModel} onBlur={(e) => saveSettings({ embedModel: e.target.value })} />
+            <span className="small muted">Transforme le code en vecteurs pour que l’IA retrouve les bons fichiers par le sens de la demande (bouton « Indexer » en mode Code). À télécharger dans Modèles, par exemple nomic-embed-text (~270 Mo).</span>
+          </label>
+          <label className="field">Modèle de vision (lecture des images)
+            <input className="input mono" defaultValue={settings.visionModel} onBlur={(e) => saveSettings({ visionModel: e.target.value })} />
+            <span className="small muted">Lit les captures d’écran collées ou jointes dans le chat (texte d’une erreur, d’une fenêtre…) quand le modèle choisi ne sait pas lire les images. À télécharger dans Modèles, par exemple qwen2.5vl:3b (~3,2 Go).</span>
           </label>
           <label className="field">Étapes max. de l’agent par demande
             <input className="input" type="number" min={1} max={100} defaultValue={settings.maxAgentSteps} onBlur={(e) => saveSettings({ maxAgentSteps: +e.target.value })} />
@@ -129,6 +145,51 @@ export function SettingsPage() {
       </div>
 
       <div className="card" style={{ marginBottom: 14 }}>
+        <h3>Question rapide</h3>
+        <label className="field">Raccourci clavier global
+          <input className="input mono" defaultValue={settings.quickShortcut} placeholder="vide = désactivé"
+            onBlur={async (e) => { await saveSettings({ quickShortcut: e.target.value }); setShortcut(await kron.quick.shortcutStatus()); }} />
+          <span className="small muted">Ouvre une petite fenêtre de question au-dessus de n’importe quelle application, avec le texte que vous venez de copier. Format : CommandOrControl+Shift+Space, Alt+K… Laissez vide pour désactiver.</span>
+          {shortcut?.error ? <span className="small" style={{ color: 'var(--err-text)' }}>{shortcut.error}</span>
+            : shortcut?.active ? <span className="small muted">Actif : {shortcut.active}</span> : null}
+        </label>
+      </div>
+
+      <TasksSettings />
+
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3>Dictée vocale (Whisper)</h3>
+        <p className="small muted" style={{ marginTop: 0 }}>
+          Le bouton 🎤 Dicter du chat transcrit votre voix sur cet ordinateur avec whisper.cpp : rien n’est envoyé sur Internet.
+          Installez whisper.cpp ({info?.platform === 'darwin' ? <code className="mono">brew install whisper-cpp</code> : <>archive <code className="mono">whisper-bin-x64.zip</code> des versions publiées sur github.com/ggml-org/whisper.cpp, puis indiquez <code className="mono">whisper-cli.exe</code> ci-dessous</>}),
+          puis placez un modèle <code className="mono">ggml-base.bin</code> ou <code className="mono">ggml-small.bin</code> (huggingface.co/ggerganov/whisper.cpp) dans le dossier des modèles.
+        </p>
+        {whisperSt && (
+          <div className="row wrap" style={{ marginBottom: 10 }}>
+            {whisperSt.found ? <span className="tag ok">Prêt</span> : <span className="tag warn">{whisperSt.error}</span>}
+            {whisperSt.binary && <span className="pill mono small" title="Programme">{whisperSt.binary}</span>}
+            {whisperSt.model && <span className="pill mono small" title="Modèle">{whisperSt.model.split(/[\\/]/).pop()}</span>}
+            <div className="spacer" />
+            <button className="btn sm" onClick={() => kron.whisper.openFolder()}>Ouvrir le dossier des modèles</button>
+            <button className="btn sm ghost" onClick={refreshWhisper}>⟳ Vérifier</button>
+          </div>
+        )}
+        <div className="grid g2">
+          <label className="field">Programme whisper.cpp
+            <input className="input mono" defaultValue={settings.whisperPath} placeholder="vide = whisper-cli trouvé automatiquement" onBlur={async (e) => { await saveSettings({ whisperPath: e.target.value }); refreshWhisper(); }} />
+          </label>
+          <label className="field">Fichier du modèle
+            <input className="input mono" defaultValue={settings.whisperModel} placeholder="vide = premier .bin du dossier des modèles" onBlur={async (e) => { await saveSettings({ whisperModel: e.target.value }); refreshWhisper(); }} />
+          </label>
+          <label className="field">Langue parlée
+            <select className="select" value={settings.whisperLanguage} onChange={(e) => saveSettings({ whisperLanguage: e.target.value })}>
+              {[['fr', 'Français'], ['en', 'Anglais'], ['es', 'Espagnol'], ['de', 'Allemand'], ['it', 'Italien'], ['auto', 'Détection automatique']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 14 }}>
         <h3>Ghidra (reverse engineering)</h3>
         <div className="small muted" style={{ marginBottom: 10 }}>
           Kron décompile les binaires avec <span className="mono">support/analyzeHeadless</span>, l’outil en ligne de commande fourni avec Ghidra.
@@ -139,7 +200,7 @@ export function SettingsPage() {
           {gh?.found
             ? <span className="tag ok">Ghidra {gh.version || ''} détecté</span>
             : <span className="tag err">Introuvable</span>}
-          {gh?.java ? <span className={gh.javaOk === false ? 'tag warn' : 'tag'} title={gh.javaOk === false ? `Ghidra demande Java ${gh.javaRequired} ou plus` : undefined}>Java {gh.java}{gh.javaOk === false ? ` — trop ancien (${gh.javaRequired}+ requis)` : ''}</span> : <span className="tag warn">Java non détecté</span>}
+          {gh?.java ? <span className={gh.javaOk === false ? 'tag warn' : 'tag'} title={gh.javaOk === false ? `Ghidra demande Java ${gh.javaRequired} ou plus` : undefined}>Java {gh.java}{gh.javaOk === false ? (gh.javaIsJre ? ` — JRE, un JDK ${gh.javaRequired}+ est requis` : ` — trop ancien (${gh.javaRequired}+ requis)`) : ''}</span> : <span className="tag warn">Java non détecté</span>}
           {gh?.dir && <span className="small muted mono" style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{gh.dir}</span>}
         </div>
         <div className="row wrap">
@@ -185,6 +246,7 @@ export function SettingsPage() {
             <div style={{ flex: 1 }}>
               <b>{s.name}</b> <span className="tag">{s.kind === 'bundled-desktop-commander' ? 'intégré' : 'personnalisé'}</span>
               <div className="small muted mono">{s.kind === 'bundled-desktop-commander' ? '@wonderwhy-er/desktop-commander (inclus dans Kron, télémétrie coupée)' : `${s.command} ${(s.args || []).join(' ')}`}</div>
+              {s.kind === 'bundled-desktop-commander' && <div className="small muted">Donne à l’agent l’accès à ton ordinateur : lire et modifier des fichiers, lancer des commandes dans le terminal.</div>}
             </div>
             {s.kind === 'custom' && <button className="btn sm ghost" onClick={() => saveSettings({ mcpServers: settings.mcpServers.filter((x) => x.id !== s.id) })}>Retirer</button>}
           </div>

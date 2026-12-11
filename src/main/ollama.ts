@@ -154,6 +154,8 @@ export interface OllamaChatMessage {
   content: string;
   tool_calls?: { function: { name: string; arguments: any } }[];
   tool_name?: string;
+  /** images en base64 (modèles de vision) */
+  images?: string[];
 }
 
 export interface ChatChunk {
@@ -199,6 +201,22 @@ export async function* chat(opts: {
       evalDuration: ev.eval_duration,
     };
   }
+}
+
+/** Vecteurs d'embedding (POST /api/embed), un par texte, dans l'ordre. */
+export async function embed(model: string, input: string[], signal?: AbortSignal): Promise<number[][]> {
+  const r = await fetch(base() + '/api/embed', {
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, input, keep_alive: loadSettings().keepAlive }),
+  });
+  if (!r.ok) {
+    const txt = await r.text().catch(() => '');
+    if (r.status === 404 || /not found/i.test(txt)) throw new Error(`Modèle d’embedding « ${model} » absent : téléchargez-le dans Modèles (ollama pull ${model}).`);
+    throw new Error(`Ollama /api/embed → HTTP ${r.status} ${txt}`.trim());
+  }
+  const j = await r.json() as { embeddings?: number[][] };
+  if (!Array.isArray(j.embeddings) || j.embeddings.length !== input.length) throw new Error('Réponse /api/embed inattendue.');
+  return j.embeddings;
 }
 
 /** Exécute réellement la commande `ollama ps` (CLI). */

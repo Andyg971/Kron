@@ -1,4 +1,5 @@
 import { GhidraSetup } from '../components/GhidraSetup';
+import { BinaryDiff } from '../components/BinaryDiff';
 import React, { useEffect, useRef, useState } from 'react';
 import { fmtBytes, kron, uid } from '../api';
 import { useStore } from '../App';
@@ -43,15 +44,15 @@ function buildStrings(a: GhidraAnalysis, max = 1200): string {
     + a.strings.slice(0, max).map((s) => `${s.addr}  ${s.text}`).join('\n');
 }
 
-export function ReversePage() {
+export function ReversePage({ active }: { active: boolean }) {
   const { models, toast, model, setModel, settings, saveSettings, go } = useStore();
   // Deux façons de travailler : analyser du pseudo-code collé, ou laisser l'agent inspecter les fichiers (Desktop Commander).
   const [tab, setTab] = useState<'analyse' | 'agent'>('analyse');
   const [agentConv, setAgentConv] = useState<string | null>(null);
   // Modèle partagé avec la barre du haut : un seul modèle chargé en RAM à la fois.
   useEffect(() => {
-    if (tab === 'analyse' && settings?.autoModel && models.length) setModel(pickModel('reverse', settings, models, model));
-  }, [tab, settings?.autoModel, settings?.modeModels?.reverse, models.length]);
+    if (active && tab === 'analyse' && settings?.autoModel && models.length) setModel(pickModel('reverse', settings, models, model));
+  }, [active, tab, settings?.autoModel, settings?.modeModels?.reverse, models.length]);
 
   const [task, setTask] = useState<ReJob['task']>('explain');
   const [language, setLanguage] = useState<ReJob['language']>('auto');
@@ -131,6 +132,7 @@ export function ReversePage() {
     const f = files[0];
     if (!f) return;
     if (f.error) return toast(f.error, true);
+    if (f.image) return toast('Image : collez-la plutôt dans le Chat, un modèle de vision lira son texte.', true);
     setCode(f.text);
     setFileName(f.name);
     if (/\.(asm|s)$/i.test(f.name)) setLanguage('asm'); else if (/\.(cpp|cc|hpp)$/i.test(f.name)) setLanguage('cpp'); else if (/\.(c|h)$/i.test(f.name)) setLanguage('c');
@@ -168,7 +170,7 @@ export function ReversePage() {
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
         <div className="row" style={{ padding: '14px 26px 0', flexShrink: 0 }}>{tabs}</div>
         <div style={{ flex: 1, minHeight: 0 }}>
-          <ChatPage active mode="reverse" conversationId={agentConv} onConversation={setAgentConv} pendingAttach={null} clearAttach={() => {}} />
+          <ChatPage active={active} mode="reverse" conversationId={agentConv} onConversation={setAgentConv} pendingAttach={null} clearAttach={() => {}} />
         </div>
       </div>
     );
@@ -262,6 +264,17 @@ export function ReversePage() {
           </div>
         )}
       </div>
+
+      <BinaryDiff ghidraReady={!!gh?.found} toast={toast}
+        onAllow={async (folder) => { if (settings) { await saveSettings({ allowedFolders: [...settings.allowedFolders, folder] }); toast(`Dossier autorisé : ${folder}`); } }}
+        onExplain={(report, name) => {
+          setCode(report);
+          setFileName(name);
+          setLanguage('c');
+          setTask('custom');
+          setCustom('Compare l’ancienne et la nouvelle version de ce binaire : pour chaque fonction modifiée ou ajoutée, explique ce qui change et pourquoi (correctif de bug, faille de sécurité corrigée, nouvelle fonctionnalité…). Termine par un résumé de ce que corrige la mise à jour.');
+          toast('Différences placées dans la zone d’analyse : lancez « Analyser ».');
+        }} />
 
       <div className="notice warn" style={{ marginBottom: 14 }}>
         La décompilation perd les noms, les types et les commentaires d’origine. Kron propose des <b>hypothèses</b> et une reconstruction <b>plausible</b>, jamais le code source original exact.

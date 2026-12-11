@@ -7,8 +7,9 @@ import * as mcp from '../../src/main/mcp';
 import * as agent from '../../src/main/agent';
 import * as re from '../../src/main/re';
 import * as ghidra from '../../src/main/ghidra';
-import { saveSettings, loadSettings } from '../../src/main/store';
-import { readJournal, undo, housekeeping } from '../../src/main/journal';
+import { saveSettings, loadSettings, saveConversation, searchConversations } from '../../src/main/store';
+import { conversationToMarkdown, exportFileName } from '../../src/shared/convExport';
+import { readJournal, undo, undoRun, housekeeping } from '../../src/main/journal';
 import * as system from '../../src/main/system';
 import * as ghSetup from '../../src/main/ghidra-setup';
 import * as update from '../../src/main/update';
@@ -23,6 +24,16 @@ import { evaluate, matchesAutoApprove, expandPath } from '../../src/main/securit
 import os from 'node:os';
 import * as skills from '../../src/main/skills';
 import * as rtk from '../../src/main/rtk';
+import * as semantic from '../../src/main/semantic';
+import * as quick from '../../src/main/quick';
+import * as prompts from '../../src/main/prompts';
+import { fillTemplate, templateVars } from '../../src/shared/templates';
+import * as advisor from '../../src/shared/advisor';
+import * as compare from '../../src/main/compare';
+import * as whisper from '../../src/main/whisper';
+import * as scheduler from '../../src/main/scheduler';
+import * as bindiff from '../../src/shared/bindiff';
+import { encodeWav } from '../../src/shared/wav';
 import { parseSlash, nextLevel, slashSuggestions } from '../../src/renderer/skillsUtil';
 import { cleanError } from '../../src/renderer/errors';
 
@@ -63,6 +74,189 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   // Avec Ollama installé (cas d'un poste de développement), la vraie CLI répond ; sans lui, le message doit être clair.
   ok(cli.ok ? typeof cli.output === 'string' : /introuvable/.test(cli.output), 'ollama ps : sortie de la CLI, ou message clair si elle est absente');
 
+  console.log('\n[Historique : recherche et export]');
+  {
+    const now = Date.now();
+    saveConversation({ id: 'c_search1', title: 'Réglage du proxy', mode: 'chat', model: 'm', createdAt: now, updatedAt: now, messages: [
+      { id: 'u1', role: 'user', content: 'Comment Écrire un fichier de configuration nginx ?', createdAt: now, quotes: [{ text: 'passage cité', from: 'assistant' }] },
+      { id: 'a1', role: 'assistant', content: 'Voici la configuration.', createdAt: now, model: 'm', toolCalls: [{ id: 't1', name: 'write_file', args: { path: 'C:/x/nginx.conf' }, status: 'done' }] },
+      { id: 't1m', role: 'tool', toolName: 'write_file', content: 'sortie-outil-introuvable', createdAt: now },
+    ] });
+    const h1 = searchConversations('ecrire');
+    ok(h1.some((h) => h.id === 'c_search1' && /Écrire un fichier/.test(h.snippet)), 'recherche sans accents ni casse, avec extrait');
+    ok(searchConversations('proxy').some((h) => h.id === 'c_search1' && h.snippet === ''), 'recherche dans le titre');
+    ok(!searchConversations('sortie-outil-introuvable').length, 'les sorties d’outils ne sont pas cherchées');
+    ok(!searchConversations('a').length, 'requête trop courte : aucun résultat');
+    const md = conversationToMarkdown(JSON.parse(fs.readFileSync(path.join(dataDir('conversations'), 'c_search1.json'), 'utf8')));
+    ok(md.startsWith('# Réglage du proxy') && /## Vous/.test(md) && /> passage cité/.test(md) && /`write_file` C:\/x\/nginx.conf \(done\)/.test(md) && !/sortie-outil/.test(md), 'export Markdown : titre, messages, citations, actions, sans sorties brutes');
+    ok(exportFileName({ title: 'a/b:c*?' } as any) === 'a b c.md', 'nom de fichier d’export nettoyé');
+  }
+
+  console.log('\n[Modèles de demandes]');
+  {
+    ok(JSON.stringify(templateVars('Revue de {fichier} en {langue}, puis {fichier}')) === '["fichier","langue"]', 'variables d’un modèle, sans doublon');
+    ok(templateVars('pas de {} ni { espace} ni {a\nb}').length === 0, 'accolades vides ou mal formées ignorées');
+    ok(fillTemplate('Revue de {fichier} en {langue}', { fichier: 'main.c' }) === 'Revue de main.c en {langue}', 'variable remplie ; variable vide laissée telle quelle');
+    ok(prompts.listPrompts().some((p) => p.title === 'Revue de code'), 'modèles fournis au premier lancement');
+    const n = prompts.listPrompts().length;
+    const after = prompts.savePrompt({ title: '  Mon modèle ', text: 'Résume {sujet}' });
+    const mine = after.find((p) => p.title === 'Mon modèle');
+    ok(after.length === n + 1 && mine?.text === 'Résume {sujet}', 'enregistrement d’un modèle (nom nettoyé)');
+    prompts.savePrompt({ id: mine!.id, title: 'Mon modèle', text: 'Résume {sujet} en 3 points' });
+    ok(prompts.listPrompts().find((p) => p.id === mine!.id)?.text === 'Résume {sujet} en 3 points', 'modification d’un modèle existant');
+    let err = '';
+    try { prompts.savePrompt({ title: '', text: 'x' }); } catch (e: any) { err = e.message; }
+    ok(/nom/.test(err), 'modèle sans nom refusé');
+    ok(!prompts.deletePrompt(mine!.id).some((p) => p.id === mine!.id) && prompts.listPrompts().length === n, 'suppression d’un modèle');
+  }
+
+  console.log('\n[Comparer deux modèles]');
+  {
+    fake.state.script = [{ content: 'Réponse A' }, { content: 'Réponse B' }];
+    const ev: any[] = [];
+    await compare.compare('cmp1', ['qwen2.5:3b', 'qwen2.5-coder:7b'], 'Bonjour', (e) => ev.push(e), new AbortController().signal);
+    const text = (i: number) => ev.filter((e) => e.type === 'token' && e.index === i).map((e) => e.content).join('');
+    ok(text(0) === 'Réponse A' && text(1) === 'Réponse B', 'chaque modèle répond à son tour');
+    const st = ev.filter((e) => e.type === 'done').map((e) => e.stats);
+    ok(st.length === 2 && st.every((s) => s.evalCount === 42 && s.tokensPerSec === 21 && s.totalMs >= 0 && s.firstTokenMs !== undefined), 'temps, tokens et vitesse mesurés pour chaque modèle');
+    ok(ev.findIndex((e) => e.type === 'start' && e.index === 1) > ev.findIndex((e) => e.type === 'done' && e.index === 0) && ev.at(-1).type === 'end', 'le second modèle démarre après la fin du premier');
+    const ev2: any[] = [];
+    await compare.compare('cmp2', ['qwen2.5:3b', 'absent:1b'], 'Bonjour', (e) => ev2.push(e), new AbortController().signal);
+    ok(ev2.some((e) => e.type === 'error' && e.index === 1) && ev2.some((e) => e.type === 'done' && e.index === 0), 'modèle absent : erreur sur sa colonne seulement');
+    let err = '';
+    try { await compare.compare('cmp3', ['qwen2.5:3b', 'qwen2.5:3b'], 'x', () => {}, new AbortController().signal); } catch (e: any) { err = e.message; }
+    ok(/deux modèles différents/.test(err), 'deux fois le même modèle : refusé');
+  }
+
+  console.log('\n[Lire une capture d’écran]');
+  {
+    const img = [{ name: 'erreur.png', data: 'iVBORw0KGgoAAAANSUhEUg==' }];
+    ok(JSON.stringify(agent.sanitizeImages([{ name: 'a', data: 'data:image/png;base64,QUJD' }, { name: 'b', data: '<script>' }, { data: '' }])) === '[{"name":"a","data":"QUJD"}]', 'images nettoyées : préfixe data: retiré, contenu invalide rejeté');
+    const r0 = await runAgent({ mode: 'fast', model: 'qwen2.5:3b', text: 'que dit cette erreur ?', images: img });
+    ok(/modèle de vision/.test(r0.conv.messages.at(-1).error || ''), 'aucun modèle de vision installé : message clair');
+    fake.state.extra = { 'qwen2.5vl:3b': ['completion', 'vision'] };
+    fake.state.requests = [];
+    fake.state.script = [{ content: 'ERREUR 42 : disque plein' }, { content: 'Libérez de la place.' }];
+    const r = await runAgent({ mode: 'fast', model: 'qwen2.5:3b', text: 'que dit cette erreur ?', images: img });
+    const vis = fake.state.requests.find((q: any) => q.model === 'qwen2.5vl:3b');
+    ok(vis?.messages?.[0]?.images?.[0] === img[0].data, 'l’image est envoyée au modèle de vision');
+    const last = fake.state.requests.at(-1);
+    const sent = last.messages.filter((m: any) => m.role === 'user').at(-1).content;
+    ok(last.model === 'qwen2.5:3b' && /<image_text name="erreur.png"/.test(sent) && /disque plein/.test(sent) && !last.messages.some((m: any) => m.images), 'le modèle du chat reçoit le texte lu, pas l’image');
+    const u = r.conv.messages.find((m: any) => m.role === 'user' && m.content === 'que dit cette erreur ?' && m.attachmentText);
+    ok(u?.attachments?.some((a: any) => a.path === 'image' && a.chars > 0) && r.conv.messages.at(-1).content === 'Libérez de la place.', 'pièce jointe image notée comme lue, puis réponse');
+    ok(!JSON.stringify(r.conv).includes(img[0].data), 'l’image elle-même n’est pas enregistrée dans l’historique');
+    delete fake.state.extra;
+  }
+
+  console.log('\n[Dictée vocale]');
+  {
+    const wav = Buffer.from(encodeWav(new Float32Array([0, 1, -1, 0.5])));
+    ok(wav.toString('ascii', 0, 4) === 'RIFF' && wav.toString('ascii', 8, 12) === 'WAVE' && wav.readUInt32LE(24) === 16000 && wav.readUInt16LE(22) === 1 && wav.length === 44 + 8, 'WAV 16 kHz mono 16 bits : en-tête correct');
+    ok(wav.readInt16LE(46) === 32767 && wav.readInt16LE(48) === -32768, 'échantillons convertis en 16 bits');
+    ok(JSON.stringify(whisper.whisperArgs('m.bin', 'a.wav', 'fr')) === '["-m","m.bin","-f","a.wav","-l","fr","-nt","-np"]', 'arguments de whisper-cli');
+    ok(whisper.whisperArgs('m', 'a', 'fr; rm -rf').includes('auto'), 'langue invalide : détection automatique');
+    ok(whisper.cleanTranscript(' Bonjour Kron.\n[BLANK_AUDIO]\n (musique) liste mes fichiers \n') === 'Bonjour Kron. liste mes fichiers', 'transcription nettoyée');
+    saveSettings({ whisperPath: path.join(T, 'absent-whisper.exe') });
+    const st = whisper.status();
+    ok(!st.found && /introuvable/.test(st.error || '') && fs.existsSync(st.modelsFolder), 'programme absent : message clair, dossier des modèles créé');
+    let err = '';
+    try { await whisper.transcribe(new Uint8Array(wav)); } catch (e: any) { err = e.message; }
+    ok(/Dictée indisponible/.test(err), 'dictée refusée sans whisper.cpp');
+    fs.writeFileSync(path.join(st.modelsFolder, 'ggml-test.bin'), 'x');
+    saveSettings({ whisperPath: process.execPath });
+    ok(whisper.status().found && /ggml-test\.bin$/.test(whisper.status().model || ''), 'modèle trouvé seul dans le dossier des modèles');
+    err = '';
+    try { await whisper.transcribe(new Uint8Array([1, 2, 3])); } catch (e: any) { err = e.message; }
+    ok(/invalide/.test(err), 'audio qui n’est pas du WAV : refusé');
+    err = '';
+    try { await whisper.transcribe(new Uint8Array(wav)); } catch (e: any) { err = e.message; }
+    ok(/whisper\.cpp a échoué/.test(err) && !fs.readdirSync(require('node:os').tmpdir()).some((f: string) => f.startsWith('kron-dictee-')), 'échec du programme : message clair, fichier audio temporaire supprimé');
+    saveSettings({ whisperPath: '', whisperLanguage: 'xx-invalide' });
+    ok(loadSettings().whisperLanguage === 'fr', 'langue invalide : français par défaut');
+    fs.rmSync(path.join(st.modelsFolder, 'ggml-test.bin'));
+  }
+
+  console.log('\n[Tâches planifiées]');
+  {
+    const at = (s: string) => new Date(s);
+    const t: any = { id: 'x', name: 'n', prompt: 'p', mode: 'fast', time: '09:00', days: [1, 2, 3, 4, 5], enabled: true };
+    // 2026-12-07 est un lundi.
+    ok(!scheduler.isDue(t, at('2026-12-07T08:59:00')), 'pas avant l’heure');
+    ok(scheduler.isDue(t, at('2026-12-07T09:00:30')), 'due à l’heure prévue');
+    ok(scheduler.isDue(t, at('2026-12-07T15:00:00')), 'tâche manquée (Kron fermé) : rattrapée plus tard dans la journée');
+    ok(!scheduler.isDue({ ...t, lastRun: at('2026-12-07T09:01:00').getTime() }, at('2026-12-07T15:00:00')), 'déjà faite aujourd’hui : pas relancée');
+    ok(scheduler.isDue({ ...t, lastRun: at('2026-12-04T09:01:00').getTime() }, at('2026-12-07T09:05:00')), 'faite vendredi : relancée lundi');
+    ok(!scheduler.isDue(t, at('2026-12-06T10:00:00')), 'dimanche hors des jours choisis : rien');
+    ok(!scheduler.isDue({ ...t, enabled: false }, at('2026-12-07T10:00:00')), 'tâche en pause : rien');
+    let err = '';
+    try { scheduler.saveTask({ name: 'a', prompt: 'b', time: '25:00', days: [1] }); } catch (e: any) { err = e.message; }
+    ok(/Heure invalide/.test(err), 'heure invalide refusée');
+    err = '';
+    try { scheduler.saveTask({ name: 'a', prompt: 'b', time: '08:00', days: [9] }); } catch (e: any) { err = e.message; }
+    ok(/au moins un jour/.test(err), 'jours invalides refusés');
+    const list = scheduler.saveTask({ name: 'Bilan', prompt: 'Dis bonjour', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], mode: 'fast' });
+    const task = list.find((x) => x.name === 'Bilan')!;
+    ok(task && task.enabled && task.lastRun && !scheduler.isDue(task, new Date()), 'nouvelle tâche : attend le prochain créneau, pas de lancement immédiat');
+    const runs: any[] = [];
+    let changes = 0;
+    scheduler.start(async (x) => { runs.push(x.id); return { conversationId: 'c_task' }; }, () => changes++);
+    scheduler.stop();
+    const done = await scheduler.runTask(task.id);
+    ok(runs.includes(task.id) && done?.lastConversationId === 'c_task' && !done.running && changes >= 2, 'lancement à la demande : résultat noté');
+    ok((await scheduler.runDue(new Date())).length === 0, 'déjà faite : runDue ne la relance pas');
+    scheduler.saveTask({ ...task, time: '00:00' });
+    scheduler.start(async () => { throw new Error('Ollama hors ligne'); });
+    scheduler.stop();
+    ok((await scheduler.runTask(task.id))?.lastError === 'Ollama hors ligne', 'échec : l’erreur est notée sur la tâche');
+    ok(scheduler.deleteTask(task.id).every((x) => x.id !== task.id), 'suppression d’une tâche');
+  }
+
+  console.log('\n[Comparer deux versions d’un binaire]');
+  {
+    const f = (name: string, addr: string, code: string) => ({ name, addr, code });
+    const A = [
+      f('main', '00401000', 'int main(void)\n{\n  FUN_00401200(1);\n  return 0;\n}'),
+      f('FUN_00401200', '00401200', 'void FUN_00401200(int n)\n{\n  puts(s_Bonjour_00405000);\n}'),
+      f('FUN_00401300', '00401300', 'int FUN_00401300(char *p,int n)\n{\n  int i;\n  char buf[16];\n  for (i = 0; i < n; i++) {\n    buf[i] = p[i];\n  }\n  return buf[0];\n}'),
+      f('FUN_00401400', '00401400', 'void FUN_00401400(void)\n{\n  ancienne_routine();\n  autre_appel();\n}'),
+    ];
+    const B = [
+      f('main', '00401000', 'int main(void)\n{\n  FUN_00401250(1);\n  return 0;\n}'),
+      f('FUN_00401250', '00401250', 'void FUN_00401250(int n)\n{\n  puts(s_Bonjour_00405100);\n}'),
+      f('FUN_00401350', '00401350', 'int FUN_00401350(char *p,int n)\n{\n  int i;\n  char buf[16];\n  if (n > 16) {\n    n = 16;\n  }\n  for (i = 0; i < n; i++) {\n    buf[i] = p[i];\n  }\n  return buf[0];\n}'),
+      f('FUN_00401500', '00401500', 'int FUN_00401500(void)\n{\n  return verifie_signature();\n}'),
+    ];
+    ok(bindiff.normalizeLine('  FUN_00401200(DAT_00406010, 0x140003000);') === 'FUN_@(DAT_@, 0x@);', 'adresses retirées avant comparaison');
+    const d = bindiff.diffFunctions(A, B);
+    ok(d.unchanged === 2, 'fonctions seulement déplacées (autre adresse) : inchangées');
+    ok(d.modified.length === 1 && d.modified[0].addrA === '00401300' && d.modified[0].addrB === '00401350' && d.modified[0].added === 3 && d.modified[0].removed === 0, 'fonction corrigée : appariée malgré le changement d’adresse, lignes ajoutées comptées');
+    ok(d.added.map((x) => x.name).join() === 'FUN_00401500' && d.removed.map((x) => x.name).join() === 'FUN_00401400', 'fonctions ajoutées et supprimées');
+    const ld = bindiff.lineDiff('a\nb\nc', 'a\nx\nc');
+    ok(ld.map((l) => l.op + l.text).join('|') === ' a|-b|+x| c', 'diff ligne à ligne');
+    const rep = bindiff.diffReport(d, A, B, 'v1.exe', 'v2.exe');
+    ok(/1 modifiées, 1 ajoutées, 1 supprimées/.test(rep) && /\n\+ +if \(n > 16\) \{/.test(rep) && /Nouvelle fonction FUN_00401500/.test(rep),'rapport pour l’IA : résumé, lignes ajoutées, nouvelles fonctions');
+    ok(bindiff.diffReport(d, A, B, 'a', 'b', 300).includes('non incluses'), 'rapport limité à la taille du contexte');
+  }
+
+  console.log('\n[Conseiller de modèle]');
+  {
+    const GB = 1e9;
+    ok(advisor.paramsOf({ name: 'x', size: 4.7 * GB, parameterSize: '7.6B' }) === 7.6 && advisor.paramsOf({ name: 'x', size: 0, parameterSize: '500M' }) === 0.5, 'paramètres lus dans « 7.6B » et « 500M »');
+    ok(Math.round(advisor.paramsOf({ name: 'x', size: 6 * GB })) === 10, 'paramètres déduits de la taille quand Ollama ne les donne pas');
+    const inst = [{ name: 'qwen2.5-coder:7b', size: 4.7 * GB, parameterSize: '7.6B' }, { name: 'gros:70b', size: 40 * GB, parameterSize: '70B' }];
+    const a8 = advisor.advise(8 * GB, inst, 'qwen2.5-coder:7b', ['Intel(R) UHD Graphics'], 'win32', 8192);
+    ok(a8.installed.find((m) => m.name === 'gros:70b')?.verdict === 'too-big', '8 Go : un modèle de 70B est trop gros');
+    ok(a8.installed.find((m) => m.name === 'qwen2.5-coder:7b')?.verdict !== 'ok', '8 Go : un 7B est au mieux limite');
+    ok(a8.suggested.some((c) => c.name === 'qwen2.5:3b') && !a8.suggested.some((c) => /14b|32b/.test(c.name)), '8 Go : seuls les petits modèles sont proposés');
+    ok(/processeur/.test(a8.gpuNote), 'GPU Intel : prévient que le calcul se fait sur le processeur');
+    const a32 = advisor.advise(32 * GB, inst, 'qwen2.5-coder:7b', ['NVIDIA GeForce RTX 4070'], 'win32', 8192);
+    ok(a32.installed.find((m) => m.name === 'qwen2.5-coder:7b')?.verdict === 'ok', '32 Go : un 7B est fluide');
+    ok(a32.suggested.find((c) => c.role === 'Programmation')?.name === 'qwen2.5-coder:14b', '32 Go : le meilleur modèle de code qui tient est proposé');
+    ok(a32.numCtx > a8.numCtx && advisor.CTX_STEPS.includes(a32.numCtx), 'contexte conseillé plus grand avec plus de mémoire, sur un palier connu');
+    ok(/NVIDIA/.test(a32.gpuNote), 'carte NVIDIA reconnue');
+  }
+
   console.log('\n[MCP Desktop Commander]');
   await mcp.startAll();
   for (let i = 0; i < 60 && mcp.statuses()[0].state !== 'connected'; i++) await new Promise((r) => setTimeout(r, 500));
@@ -70,6 +264,85 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(s0.state === 'connected', `connexion MCP (${s0.serverVersion}) ${s0.error || ''}`);
   const tools = mcp.allTools();
   ok(tools.some((t) => t.name === 'read_file') && tools.some((t) => t.name === 'start_process'), `${tools.length} outils réels listés`);
+
+  console.log('\n[Question rapide : raccourci global]');
+  ok(loadSettings().quickShortcut === 'CommandOrControl+Shift+Space', 'raccourci par défaut');
+  ok(quick.register('CommandOrControl+Shift+Space').ok && quick.shortcutStatus().active === 'CommandOrControl+Shift+Space', 'raccourci enregistré');
+  ok(/déjà pris/.test(quick.register('Ctrl+Pris').error || '') && quick.shortcutStatus().active === '', 'raccourci déjà pris : message clair, aucun raccourci actif');
+  ok(/invalide/.test(quick.register('Ctrl+Inconnu').error || ''), 'raccourci invalide : message clair');
+  ok(quick.register('  ').ok && quick.shortcutStatus().active === '' && !quick.shortcutStatus().error, 'raccourci vide : désactivé');
+  saveSettings({ quickShortcut: '  Alt+K  ' });
+  ok(loadSettings().quickShortcut === 'Alt+K', 'raccourci nettoyé à l’enregistrement');
+
+  console.log('\n[Recherche par le sens dans un projet]');
+  {
+    const proj = path.join(ALLOWED, 'projet');
+    fs.mkdirSync(path.join(proj, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(proj, 'node_modules', 'lib'), { recursive: true });
+    fs.writeFileSync(path.join(proj, 'src', 'auth.ts'), 'export function login(user, password) {\n  // vérifie le mot de passe et ouvre la session\n  return checkPassword(user, password);\n}\n');
+    fs.writeFileSync(path.join(proj, 'src', 'cart.ts'), 'export function addToCart(item) {\n  // ajoute un article au panier\n  cart.push(item);\n}\n');
+    fs.writeFileSync(path.join(proj, 'node_modules', 'lib', 'index.js'), 'password session login password');
+    fs.writeFileSync(path.join(proj, 'logo.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0]));
+    ok(semantic.chunkText(Array.from({ length: 100 }, (_, i) => `ligne ${i + 1}`).join('\n')).map((c) => `${c.start}-${c.end}`).join(' ') === '1-40 31-70 61-100', 'découpage en morceaux de 40 lignes qui se recouvrent');
+    ok(!semantic.status(proj).indexed, 'projet non indexé au départ');
+    const events: any[] = [];
+    semantic.setProgressListener((e) => events.push(e));
+    const st1 = await semantic.indexFolder(proj);
+    ok(st1.indexed && st1.files === 2 && st1.model === 'nomic-embed-text', 'indexation : seuls les fichiers texte du projet (ni node_modules, ni images)');
+    ok(events.some((e) => e.phase === 'embed') && events.at(-1)?.phase === 'done', 'progression de l’indexation signalée');
+    const hits = await semantic.search(proj, 'login password session');
+    ok(hits[0]?.path === path.join(proj, 'src', 'auth.ts') && hits[0].startLine === 1, 'la question retrouve le bon fichier en premier');
+    const calls = fake.state.embedCalls;
+    await semantic.indexFolder(proj);
+    ok(fake.state.embedCalls === calls, 'réindexation sans changement : aucun recalcul');
+    fs.writeFileSync(path.join(proj, 'src', 'cart.ts'), 'export function clearCart() {}\n');
+    fs.utimesSync(path.join(proj, 'src', 'cart.ts'), new Date(), new Date(Date.now() + 5000));
+    await semantic.indexFolder(proj);
+    ok(fake.state.embedCalls === calls + 1, 'fichier modifié : seul lui est recalculé');
+    const out = await semantic.toolSearch({ path: path.join(proj, 'src'), query: 'login password' });
+    ok(out.startsWith(path.join(proj, 'src', 'auth.ts') + ':1-'), 'outil search_project : sous-dossier couvert par l’index du projet');
+    const ctx = await semantic.contextFor(proj, 'login password', 1);
+    ok(/^<project_context>/.test(ctx) && /auth\.ts/.test(ctx), 'contexte du projet pour le mode Code');
+    ok(await semantic.contextFor(path.join(ALLOWED, 'docs-inexistant'), 'x') === '', 'pas d’index : pas de contexte');
+    let refused = '';
+    try { await semantic.indexFolder(OUTSIDE); } catch (e: any) { refused = e.message; }
+    ok(/hors des dossiers autorisés/.test(refused), 'dossier hors des dossiers autorisés : indexation refusée');
+    ok(evaluate('search_project', { path: OUTSIDE, query: 'x' }, loadSettings()).allowed === false, 'search_project hors des dossiers autorisés : bloqué par la sécurité');
+    ok(evaluate('search_project', { path: proj, query: 'x' }, loadSettings()).needsConfirm === false, 'search_project : lecture seule, sans confirmation');
+    saveSettings({ embedModel: 'modele-absent' });
+    let missing = '';
+    try { await semantic.indexFolder(path.join(proj, 'src')); } catch (e: any) { missing = e.message; }
+    ok(/absent : téléchargez-le dans Modèles/.test(missing), 'modèle d’embedding absent : message clair');
+    saveSettings({ embedModel: '' });
+    ok(loadSettings().embedModel === 'nomic-embed-text', 'modèle d’embedding vide : valeur par défaut');
+    semantic.setProgressListener(() => {});
+    fs.rmSync(proj, { recursive: true, force: true });
+  }
+
+  console.log('\n[Annuler toute une tâche]');
+  {
+    const notes = path.join(ALLOWED, 'notes.txt');
+    const neuf = path.join(ALLOWED, 'nouveau.txt');
+    fs.writeFileSync(notes, 'original\n');
+    saveSettings({ accessMode: 'modify' }); // les tests tournent en lecture seule (voir le début du fichier)
+    fake.state.script = [
+      { tool_calls: [{ name: 'write_file', arguments: { path: notes, content: 'version 1', mode: 'rewrite' } }] },
+      { tool_calls: [{ name: 'write_file', arguments: { path: notes, content: 'version 2', mode: 'rewrite' } }] },
+      { tool_calls: [{ name: 'write_file', arguments: { path: neuf, content: 'créé', mode: 'rewrite' } }] },
+      { content: 'fait.' },
+    ];
+    const r = await runAgent({ mode: 'chat', text: 'modifie' }, [true, true, true]);
+    const userMsg = r.conv.messages.find((m: any) => m.role === 'user' && m.content === 'modifie');
+    ok(fs.readFileSync(notes, 'utf8') === 'version 2' && fs.existsSync(neuf), 'la tâche a bien modifié puis créé des fichiers');
+    ok(userMsg?.runId && readJournal().filter((e) => e.runId === userMsg.runId).length === 3, 'chaque action du journal porte l’identifiant de la tâche');
+    const rep = await undoRun(userMsg.runId);
+    ok(rep.undone.length === 3 && !rep.failed.length, 'les 3 actions sont annulées');
+    ok(fs.readFileSync(notes, 'utf8') === 'original\n', 'fichier modifié deux fois : retour à l’état d’avant la tâche');
+    ok(!fs.existsSync(neuf), 'fichier créé par la tâche : envoyé à la Corbeille');
+    ok((await undoRun(userMsg.runId)).undone.length === 0, 'une seconde annulation ne refait rien');
+    ok((await undoRun('')).undone.length === 0, 'identifiant vide : rien n’est annulé');
+    saveSettings({ accessMode: 'readonly' });
+  }
 
   // Un serveur MCP dont une dépendance manque : l'utilisateur doit lire la cause, pas seulement « Connection closed ».
   const brokenJs = path.join(T, 'serveur-casse.mjs');
@@ -173,7 +446,7 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(r.confirms[1]?.preview?.includes('# Rapport'), 'aperçu du contenu affiché avant écriture');
   ok(byName('start_process')[0].status === 'done' && /bonjour-kronai/.test(byName('start_process')[0].result), 'commande auto-approuvée exécutée sans confirmation');
   ok(byName('start_process')[1].status === 'denied' && !fs.existsSync(path.join(ALLOWED, 'cmd.txt')), 'commande refusée par l’utilisateur → non exécutée');
-  ok(byName('delete_path')[0].status === 'done' && !fs.existsSync(path.join(ALLOWED, 'main.c')) && fs.readdirSync(path.join(T, 'trash')).length === 1, 'suppression avec confirmation → Corbeille');
+  ok(byName('delete_path')[0].status === 'done' && !fs.existsSync(path.join(ALLOWED, 'main.c')) && fs.readdirSync(path.join(T, 'trash')).some((f) => f.startsWith('main.c.')), 'suppression avec confirmation → Corbeille');
   ok(r.confirms.find((c: any) => c.tool === 'delete_path')?.risk === 'destructive', 'suppression signalée comme destructive');
 
   console.log('\n[Journal & annulation]');
@@ -231,6 +504,24 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
     const [c, a, v] = ghidra.launcher('C:\\Program Files\\ghidra\\support\\analyzeHeadless.bat', ['C:\\a b', '-import', 'C:\\x & y.exe'], 'win32');
     ok(/cmd(\.exe)?$/i.test(c) && v && a[3] === '"\"C:\\Program Files\\ghidra\\support\\analyzeHeadless.bat\" \"C:\\a b\" \"-import\" \"C:\\x & y.exe\""', 'Windows : analyzeHeadless.bat lancé via cmd.exe, arguments entre guillemets (corrige spawn EINVAL)');
     ok(ghidra.launcher('/opt/ghidra/support/analyzeHeadless', ['x'], 'darwin')[0] === '/opt/ghidra/support/analyzeHeadless', 'macOS/Linux : analyzeHeadless lancé directement');
+  }
+  {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kron-bat-'));
+    const srcDir = path.join(root, 'Program Files (x86)', 'App');
+    fs.mkdirSync(srcDir, { recursive: true });
+    const bin = path.join(srcDir, 'outil (v2).exe');
+    fs.writeFileSync(bin, 'MZ');
+    const work = path.join(root, 'work');
+    const safe = ghidra.batchSafeBinary(bin, work, 'win32');
+    ok(safe === path.join(work, 'bin', 'outil _v2_.exe') && fs.readFileSync(safe, 'utf8') === 'MZ', 'Windows : binaire sous « Program Files (x86) » copié sans parenthèses pour analyzeHeadless.bat');
+    ok(ghidra.batchSafeBinary(bin, work, 'darwin') === bin, 'macOS/Linux : binaire passé tel quel à Ghidra');
+    const jre = path.join(root, 'jre'), jdk = path.join(root, 'jdk');
+    fs.mkdirSync(path.join(jre, 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(jdk, 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(jdk, 'bin', process.platform === 'win32' ? 'javac.exe' : 'javac'), '');
+    ok(ghidra.isJdk(jdk) && !ghidra.isJdk(jre) && !ghidra.isJdk(undefined), 'Java : un JRE (sans javac) n’est pas accepté comme JDK pour Ghidra');
+    ok(ghidra.batchSafeBinary(path.join(root, 'a.exe'), work, 'win32') === path.join(root, 'a.exe'), 'Windows : chemin sans caractère spécial passé tel quel');
+    fs.rmSync(root, { recursive: true, force: true });
   }
   console.log('\n[Desktop Commander dans tous les modes]');
   fake.state.script = [{ content: 'ok' }];
@@ -518,7 +809,7 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   fs.writeFileSync(path.join(GH, 'docs', 'GettingStarted.md'), '* Java 8 64-bit Runtime and Development Kit (JDK)\n');
   ghidra.invalidate();
   const easy = await ghidra.detect();
-  ok(easy.javaRequired === 8 && (easy.java === null || easy.javaOk === true), 'un Java suffisant est accepté');
+  ok(easy.javaRequired === 8 && (easy.java === null || easy.javaOk === true || easy.javaIsJre === true), 'un Java suffisant est accepté (un JRE seul reste refusé)');
   fs.rmSync(path.join(GH, 'docs'), { recursive: true, force: true });
   ghidra.invalidate();
 
@@ -533,11 +824,18 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(/int main\(void\)/.test(ghidra.codeOf(parsed, { name: 'main' })), 'pseudo-code d’une fonction précise');
   ok(/non incluses/.test(ghidra.codeOf(parsed, { maxChars: 60 })), 'pseudo-code tronqué proprement pour le contexte du modèle');
 
-  const gEv: any[] = [];
-  const an = await ghidra.analyze({ id: 'g1', binary: bin }, (e) => gEv.push(e));
-  ok(an.functions.length === 3 && an.program.format === 'Portable Executable (PE)', 'analyse complète d’un binaire via analyzeHeadless');
-  ok(gEv.some((e) => e.type === 'progress' && /2\/2/.test(e.step)), 'progression de la décompilation remontée à l’interface');
-  ok(!!ghidra.cached(bin), 'résultat mis en cache (pas de seconde analyse)');
+  if ((await ghidra.detect()).javaIsJre) {
+    // Machine avec seulement un JRE : l'analyse est refusée d'emblée, c'est le comportement voulu.
+    let jre = '';
+    try { await ghidra.analyze({ id: 'g0', binary: bin }); } catch (e: any) { jre = e.message; }
+    ok(/JRE, Ghidra demande un JDK/.test(jre), 'seul un JRE installé : analyse refusée tout de suite avec un message clair');
+  } else {
+    const gEv: any[] = [];
+    const an = await ghidra.analyze({ id: 'g1', binary: bin }, (e) => gEv.push(e));
+    ok(an.functions.length === 3 && an.program.format === 'Portable Executable (PE)', 'analyse complète d’un binaire via analyzeHeadless');
+    ok(gEv.some((e) => e.type === 'progress' && /2\/2/.test(e.step)), 'progression de la décompilation remontée à l’interface');
+    ok(!!ghidra.cached(bin), 'résultat mis en cache (pas de seconde analyse)');
+  }
   let refused = '';
   try { await ghidra.analyze({ id: 'g2', binary: path.join(OUTSIDE, 'x.exe') }); } catch (e: any) { refused = e.message; }
   ok(/introuvable|autoris/i.test(refused), 'binaire hors dossiers autorisés refusé par l’analyse');

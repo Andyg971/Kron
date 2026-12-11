@@ -262,19 +262,20 @@ export async function detect(force = false): Promise<GhidraStatus> {
   }
 
   const javaRequired = dir ? requiredJava(dir) : undefined;
-  const { version: java, home: javaHome, ok: javaOk } = await findJava(javaRequired);
+  const { version: java, home: javaHome, ok: javaOk, jre: javaIsJre } = await findJava(javaRequired);
   if (!dir) {
-    cachedStatus = { found: false, searched, java, javaHome, error: 'Installation de Ghidra introuvable.' };
+    cachedStatus = { found: false, searched, java, javaHome, javaIsJre, error: 'Installation de Ghidra introuvable.' };
     return cachedStatus;
   }
-  cachedStatus = { found: true, dir, headless: headlessPath(dir), version: readVersion(dir), java, javaHome, javaRequired, javaOk, searched };
+  cachedStatus = { found: true, dir, headless: headlessPath(dir), version: readVersion(dir), java, javaHome, javaRequired, javaOk, javaIsJre, searched };
   return cachedStatus;
 }
 
 /** Explication précise quand Java manque ou est trop ancien pour cette version de Ghidra. */
 export function javaHint(g: GhidraStatus): string {
   const need = g.javaRequired || 21;
-  return `\n\nGhidra${g.version ? ' ' + g.version : ''} a besoin d’un JDK ${need} ou plus récent${g.java ? ` (Java ${g.java} détecté)` : ' — aucun Java détecté sur cet ordinateur'}.`
+  const seen = !g.java ? ' — aucun Java détecté sur cet ordinateur' : g.javaIsJre ? ` (Java ${g.java} détecté, mais c’est un JRE : il manque le kit de développement)` : ` (Java ${g.java} détecté)`;
+  return `\n\nGhidra${g.version ? ' ' + g.version : ''} a besoin d’un JDK ${need} ou plus récent${seen}.`
     + (process.platform === 'darwin' ? `\nSur macOS : brew install openjdk@${need}` : process.platform === 'win32' ? `\nSous Windows : winget install EclipseAdoptium.Temurin.${need}.JDK` : '');
 }
 
@@ -342,30 +343,48 @@ function requiredJava(dir: string): number | undefined {
   return undefined;
 }
 
+/** Dossier d'installation (java.home) du « java » du PATH. */
+function javaHomeOf(bin: string): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    execFile(bin, ['-XshowSettings:properties', '-version'], { timeout: 8000, windowsHide: true }, (err, stdout, stderr) => {
+      if (err) return resolve(undefined);
+      resolve(/^\s*java\.home = (.+)$/m.exec(String(stderr || stdout))?.[1].trim());
+    });
+  });
+}
+
+/** Un JDK contient javac ; un JRE non, et Ghidra le refuse (il attend alors qu'on tape un chemin de JDK). */
+export function isJdk(home: string | undefined): boolean {
+  return !!home && fs.existsSync(path.join(home, 'bin', process.platform === 'win32' ? 'javac.exe' : 'javac'));
+}
+
 /**
- * Choisit le Java à utiliser : le plus récent qui satisfait Ghidra (JAVA_HOME, PATH, puis dossiers habituels).
+ * Choisit le Java à utiliser : le JDK le plus récent qui satisfait Ghidra (JAVA_HOME, PATH, puis dossiers habituels).
  * Si aucun ne convient, on renvoie le plus récent trouvé pour afficher un message précis.
  */
-async function findJava(required?: number): Promise<{ version: string | null; home?: string; ok: boolean }> {
-  const found: { version: string; home?: string }[] = [];
+async function findJava(required?: number): Promise<{ version: string | null; home?: string; ok: boolean; jre?: boolean }> {
+  const found: { version: string; home?: string; jdk: boolean }[] = [];
   if (process.env.JAVA_HOME) {
     const v = await javaVersion(path.join(process.env.JAVA_HOME, 'bin', 'java'));
-    if (v) found.push({ version: v, home: process.env.JAVA_HOME });
+    if (v) found.push({ version: v, home: process.env.JAVA_HOME, jdk: isJdk(process.env.JAVA_HOME) });
   }
   const onPath = await javaVersion('java');
-  if (onPath) found.push({ version: onPath });
+  if (onPath) {
+    const home = await javaHomeOf('java');
+    found.push({ version: onPath, home, jdk: isJdk(home) });
+  }
   for (const h of javaHomes()) {
     const bin = path.join(h, 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
     if (!fs.existsSync(bin)) continue;
     const v = await javaVersion(bin);
-    if (v) found.push({ version: v, home: h });
+    if (v) found.push({ version: v, home: h, jdk: isJdk(h) });
   }
   if (!found.length) return { version: null, ok: false };
   const need = required ?? 0;
-  const good = found.filter((f) => javaMajor(f.version) >= need).sort((a, b) => javaMajor(b.version) - javaMajor(a.version));
+  const good = found.filter((f) => f.jdk && javaMajor(f.version) >= need);
   // À version égale, on garde l'ordre de découverte (JAVA_HOME, puis PATH).
   const pick = good.length ? good.reduce((best, f) => (javaMajor(f.version) > javaMajor(best.version) ? f : best), good[0]) : found.sort((a, b) => javaMajor(b.version) - javaMajor(a.version))[0];
-  return { version: pick.version, home: pick.home, ok: good.length > 0 };
+  return { version: pick.version, home: pick.home, ok: good.length > 0, jre: !pick.jdk };
 }
 
 // ---------- Analyse d'un binaire ----------
@@ -441,6 +460,23 @@ export function launcher(exe: string, args: string[], platform = process.platfor
   return [process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], true];
 }
 
+/** Caractères qui cassent les blocs `if (...)` des .bat de Ghidra, même entre guillemets (ex. « Program Files (x86) »). */
+const BATCH_UNSAFE = /[()%!^&]/;
+
+/**
+ * Sous Windows, renvoie un chemin du binaire que les .bat de Ghidra acceptent :
+ * le binaire lui-même, ou sinon une copie dans le dossier de travail (sous un nom sans caractère spécial).
+ */
+export function batchSafeBinary(binary: string, work: string, platform = process.platform): string {
+  if (platform !== 'win32' || !BATCH_UNSAFE.test(binary)) return binary;
+  const name = path.basename(binary).replace(new RegExp(BATCH_UNSAFE.source, 'g'), '_');
+  const dir = path.join(work, 'bin');
+  fs.mkdirSync(dir, { recursive: true });
+  const copy = path.join(dir, name);
+  fs.copyFileSync(binary, copy);
+  return copy;
+}
+
 export async function analyze(opts: AnalyzeOptions, emit: (e: GhidraEvent) => void = () => {}): Promise<GhidraAnalysis> {
   const s = loadSettings();
   const binary = expandPath(opts.binary);
@@ -461,7 +497,7 @@ export async function analyze(opts: AnalyzeOptions, emit: (e: GhidraEvent) => vo
   const g = await detect();
   if (!g.found || !g.headless) throw new Error('Ghidra est introuvable. Indiquez son dossier d’installation dans Paramètres → Ghidra.');
 
-  if (g.java && g.javaOk === false) throw new Error(`Java ${g.java} est trop ancien pour cette version de Ghidra.${javaHint(g)}`);
+  if (g.java && g.javaOk === false) throw new Error(`${g.javaIsJre ? `Java ${g.java} est un JRE, Ghidra demande un JDK.` : `Java ${g.java} est trop ancien pour cette version de Ghidra.`}${javaHint(g)}`);
 
   const work = fs.mkdtempSync(path.join(app.getPath('temp'), 'kronai-ghidra-'));
   const scriptDir = path.join(work, 'scripts');
@@ -473,7 +509,7 @@ export async function analyze(opts: AnalyzeOptions, emit: (e: GhidraEvent) => vo
 
   const args = [
     work, 'KronTmp',
-    '-import', binary,
+    '-import', batchSafeBinary(binary, work),
     '-scriptPath', scriptDir,
     '-postScript', SCRIPT_NAME, outFile, String(maxFun), '1500000',
     '-deleteProject',
@@ -490,6 +526,8 @@ export async function analyze(opts: AnalyzeOptions, emit: (e: GhidraEvent) => vo
     const child = spawn(cmd, cmdArgs, {
       cwd: work,
       windowsVerbatimArguments: verbatim,
+      // Sans JDK valide, Ghidra demande un chemin au clavier : entrée fermée pour qu'il échoue au lieu d'attendre.
+      stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
       detached: process.platform !== 'win32',
       // Ghidra lit GHIDRA_INSTALL_DIR pour ses chemins internes, et JAVA_HOME pour trouver le JDK

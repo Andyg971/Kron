@@ -3,9 +3,12 @@ import { Icon, type IconName } from '../components/Icon';
 import { kron, uid } from '../api';
 import { useStore } from '../App';
 import { Markdown } from '../components/Markdown';
-import type { ActiveSkill, AgentEvent, ChatMessage, ChatMode, ModelRole, QuotedPassage, SkillInfo, ToolCallRecord } from '../../shared/types';
+import type { ActiveSkill, AgentEvent, ChatMessage, ChatMode, IndexEvent, IndexStatus, ModelRole, QuotedPassage, RunUndoReport, SkillInfo, ToolCallRecord } from '../../shared/types';
+import { cleanError } from '../errors';
 import { pickModel } from '../modelPick';
 import { SelectionMenu } from '../components/SelectionMenu';
+import { PromptTemplates } from '../components/PromptTemplates';
+import { MicButton } from '../components/MicButton';
 import { nextLevel, parseSlash, slashSuggestions } from '../skillsUtil';
 
 interface Props {
@@ -17,7 +20,21 @@ interface Props {
   clearAttach: () => void;
 }
 
-type Attachment = { name: string; path: string; text: string };
+/** `image` : capture en base64 (PNG/JPEG), lue par un modèle de vision avant la réponse. */
+type Attachment = { name: string; path: string; text: string; image?: string };
+
+const MAX_PASTED_IMAGE = 15_000_000;
+
+/** Image collée (Ctrl+V d'une capture d'écran) → pièce jointe. */
+function readPastedImage(file: File): Promise<Attachment> {
+  return new Promise((resolve, reject) => {
+    if (file.size > MAX_PASTED_IMAGE) return reject(new Error('Image trop lourde (15 Mo au plus).'));
+    const r = new FileReader();
+    r.onload = () => resolve({ name: file.name && file.name !== 'image.png' ? file.name : `Capture ${new Date().toLocaleTimeString('fr-FR')}.png`, path: '', text: '', image: String(r.result).replace(/^data:[^,]*,/, '') });
+    r.onerror = () => reject(new Error('Image illisible.'));
+    r.readAsDataURL(file);
+  });
+}
 
 const STATUS: Record<ToolCallRecord['status'], { label: string; cls: string }> = {
   pending: { label: 'en attente', cls: '' },
@@ -75,7 +92,7 @@ function MessageView({ m, streaming, onJump }: { m: ChatMessage; streaming: bool
             </div>
           ) : null}
           <div className="bubble"><Markdown text={m.content} /></div>
-          {m.attachments?.length ? <div style={{ marginTop: 6 }}>{m.attachments.map((a) => <span key={a.path} className="attach-chip">{a.name} <span className="muted">{Math.round(a.chars / 1000)}k car.</span></span>)}</div> : null}
+          {m.attachments?.length ? <div style={{ marginTop: 6 }}>{m.attachments.map((a, i) => <span key={i} className="attach-chip">{a.path === 'image' && <Icon name="image" size={13} />}{a.name} <span className="muted">{a.path === 'image' ? (a.chars ? 'lue' : 'lecture…') : `${Math.round(a.chars / 1000)}k car.`}</span></span>)}</div> : null}
         </div>
       </div>
     );
@@ -100,6 +117,94 @@ function MessageView({ m, streaming, onJump }: { m: ChatMessage; streaming: bool
       </div>
     </div>
   );
+}
+
+/** Outils qui changent quelque chose sur le disque : seule une tâche qui en a utilisé un propose « Annuler la tâche ». */
+const CHANGING_TOOLS = new Set(['write_file', 'edit_block', 'create_directory', 'move_file', 'delete_path', 'write_pdf', 'start_process', 'interact_with_process']);
+
+/** Dernier message de chaque tâche ayant modifié quelque chose → identifiant de la tâche. */
+function undoableRuns(messages: ChatMessage[]): Map<string, string> {
+  const out = new Map<string, string>();
+  let run: string | undefined;
+  let changed = false;
+  let last = '';
+  const close = () => { if (run && changed && last) out.set(last, run); };
+  for (const m of messages) {
+    if (m.role === 'user') { close(); run = m.runId; changed = false; last = ''; continue; }
+    if (m.role === 'assistant') last = m.id;
+    if (m.toolCalls?.some((c) => c.status === 'done' && CHANGING_TOOLS.has(c.name))) changed = true;
+  }
+  close();
+  return out;
+}
+
+function reportText(r: RunUndoReport): string {
+  const parts = [r.undone.length ? `${r.undone.length} action(s) annulée(s).` : 'Aucune modification de fichier à annuler.'];
+  if (r.failed.length) parts.push(`Échecs : ${r.failed.join(' ; ')}`);
+  if (r.manual.length) parts.push(`À restaurer depuis la Corbeille : ${r.manual.join(', ')}`);
+  if (r.commands.length) parts.push(`Commandes non annulables : ${r.commands.join(' ; ')}`);
+  return parts.join(' ');
+}
+
+function UndoRunButton({ runId }: { runId: string }) {
+  const { toast } = useStore();
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
+  async function go() {
+    if (!confirm('Annuler toutes les modifications de fichiers faites par cette tâche ? Les fichiers reviennent à leur état d’avant la tâche.')) return;
+    setState('busy');
+    try {
+      const r: RunUndoReport = await kron.journal.undoRun(runId);
+      setState('done');
+      toast(reportText(r), r.failed.length > 0);
+    } catch (e: any) { setState('idle'); toast(cleanError(e), true); }
+  }
+  if (state === 'done') return <div className="small muted undo-run">Tâche annulée.</div>;
+  return (
+    <div className="undo-run">
+      <button className="btn sm ghost" disabled={state === 'busy'} onClick={go} title="Remet les fichiers créés, modifiés ou déplacés par cette tâche dans leur état d’avant. Les commandes lancées ne peuvent pas être annulées.">
+        <Icon name="refresh" size={14} /> {state === 'busy' ? 'Annulation…' : 'Annuler toute la tâche'}
+      </button>
+    </div>
+  );
+}
+
+const samePath = (a: string, b: string) => a.replace(/[\\/]+$/, '').toLowerCase() === b.replace(/[\\/]+$/, '').toLowerCase();
+
+/** Index de recherche par le sens du projet : état, progression, bouton pour (ré)indexer. */
+function IndexButton({ folder }: { folder: string }) {
+  const { toast } = useStore();
+  const [st, setSt] = useState<IndexStatus | null>(null);
+  const [prog, setProg] = useState<IndexEvent | null>(null);
+  useEffect(() => {
+    let live = true;
+    const refresh = () => kron.index.status(folder).then((s: IndexStatus) => { if (live) setSt(s); }).catch(() => {});
+    setProg(null);
+    refresh();
+    // L'agent peut aussi indexer (outil search_project) : la progression s'affiche ici dans les deux cas.
+    const off = kron.index.onEvent((e: IndexEvent) => {
+      if (!live || !samePath(e.folder, folder)) return;
+      if (e.phase === 'done' || e.phase === 'error') { setProg(null); refresh(); } else setProg(e);
+    });
+    return () => { live = false; off(); };
+  }, [folder]);
+  async function build() {
+    try {
+      setProg({ folder, phase: 'scan', done: 0, total: 0 });
+      const s: IndexStatus = await kron.index.build(folder);
+      toast(`Projet indexé : ${s.files} fichiers, ${s.chunks} passages.`);
+    } catch (e: any) { setProg(null); toast(cleanError(e), true); }
+  }
+  if (prog) {
+    return (
+      <button className="btn ghost sm" onClick={() => kron.index.cancel()} title="Arrêter l’indexation">
+        <Icon name="search" size={15} /> {prog.phase === 'scan' ? 'Lecture du projet…' : `Indexation ${prog.done}/${prog.total}`} ✕
+      </button>
+    );
+  }
+  const title = st?.indexed
+    ? `Index du projet : ${st.files} fichiers, ${st.chunks} passages (${st.model}). L’IA retrouve seule le code utile. Cliquer met l’index à jour.`
+    : 'Indexer le projet : l’IA pourra retrouver le code utile par le sens de la demande, sans pièce jointe. Nécessite un modèle d’embedding (Paramètres).';
+  return <button className="btn ghost sm" onClick={build} title={title}><Icon name="search" size={15} /> {st?.indexed ? `Indexé (${st.files})` : 'Indexer'}</button>;
 }
 
 const SUGGEST_CHAT: { i?: IconName; t: string; p: string; m?: ChatMode }[] = [
@@ -156,6 +261,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
   const [skillList, setSkillList] = useState<SkillInfo[]>([]);
   const [slashIdx, setSlashIdx] = useState(0);
   const [slashOff, setSlashOff] = useState(false);
+  const [showPrompts, setShowPrompts] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -287,7 +393,9 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
     if (!opts.keepDraft) setAttachments([]);
     const q = opts.quotes ?? quotes;
     if (!opts.quotes) setQuotes([]);
-    await kron.agent.run({ runId: id, conversationId: convId ?? undefined, text: t, model, mode: runMode, projectFolder, attachments: att, quotes: q, skills: runSkills });
+    const images = att.filter((a) => a.image).map((a) => ({ name: a.name, data: a.image! }));
+    const files = att.filter((a) => !a.image);
+    await kron.agent.run({ runId: id, conversationId: convId ?? undefined, text: t, model, mode: runMode, projectFolder, attachments: files, images, quotes: q, skills: runSkills });
   }
 
   async function attach() {
@@ -313,6 +421,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
   const dcOk = mcp.find((m) => m.id === 'desktop-commander')?.state === 'connected';
   const suggestions = mode === 'code' ? SUGGEST_CODE : mode === 'reverse' ? SUGGEST_REVERSE : SUGGEST_CHAT;
   const slashList = slashOff ? [] : slashSuggestions(input, skillList);
+  const undoable = undoableRuns(messages);
 
   return (
     <div className="chat">
@@ -338,13 +447,22 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
           </div>
         ) : (
           <div className="chat-inner">
-            {messages.map((m) => <MessageView key={m.id} m={m} streaming={m.id === streamingId} onJump={jumpTo} />)}
+            {messages.map((m) => (
+              <React.Fragment key={m.id}>
+                <MessageView m={m} streaming={m.id === streamingId} onJump={jumpTo} />
+                {!runId && undoable.has(m.id) && <UndoRunButton runId={undoable.get(m.id)!} />}
+              </React.Fragment>
+            ))}
           </div>
         )}
       </div>
       <SelectionMenu container={scrollRef} busy={!!runId} onQuote={addQuote} onAsk={(q, prompt) => send(prompt, undefined, { quotes: [q], keepDraft: true })} />
       <div className="composer-wrap">
         <div className="composer">
+          {showPrompts && (
+            <PromptTemplates draft={input} toast={toast} onClose={() => setShowPrompts(false)}
+              onUse={(t) => { setInput(t); setShowPrompts(false); setPreview(false); setTimeout(() => taRef.current?.focus(), 0); }} />
+          )}
           {slashList.length > 0 && (
             <div className="slash-pop" role="listbox">
               {slashList.map((sk, i) => (
@@ -382,7 +500,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
             </div>
           )}
           {attachments.length > 0 && (
-            <div>{attachments.map((a, i) => <span key={i} className="attach-chip">{a.name}<button onClick={() => setAttachments(attachments.filter((_, k) => k !== i))}>✕</button></span>)}</div>
+            <div>{attachments.map((a, i) => <span key={i} className="attach-chip" title={a.image ? 'Image : un modèle de vision lira son texte avant la réponse' : a.path}>{a.image && <Icon name="image" size={13} />}{a.name}<button onClick={() => setAttachments(attachments.filter((_, k) => k !== i))}>✕</button></span>)}</div>
           )}
           {preview ? (
             <div className="preview" onClick={() => setPreview(false)}>{input ? <Markdown text={input} /> : <span className="muted">Rien à prévisualiser</span>}</div>
@@ -392,6 +510,14 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
               value={input}
               placeholder={mode === 'code' ? 'Décrivez la tâche sur le projet… (Markdown accepté)' : mode === 'reverse' ? 'Donnez un binaire (chemin complet) et ce que vous cherchez…' : 'Écrivez à Kron… (Markdown accepté)'}
               onChange={(e) => { setInput(e.target.value); setSlashIdx(0); setSlashOff(false); }}
+              onPaste={(e) => {
+                const imgs = Array.from(e.clipboardData.files).filter((f) => /^image\/(png|jpeg)$/.test(f.type));
+                if (!imgs.length) return;
+                e.preventDefault();
+                Promise.all(imgs.map(readPastedImage))
+                  .then((list) => setAttachments((a) => [...a, ...list]))
+                  .catch((err) => toast(cleanError(err), true));
+              }}
               onKeyDown={(e) => {
                 if (slashList.length) {
                   if (e.key === 'ArrowDown') { e.preventDefault(); setSlashIdx((i) => (i + 1) % slashList.length); return; }
@@ -405,14 +531,19 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
             />
           )}
           <div className="composer-bar">
-            <button className="btn ghost sm" onClick={attach} title="Joindre des fichiers texte"><Icon name="clip" size={15} /> Joindre</button>
+            <button className="btn ghost sm" onClick={attach} title="Joindre des fichiers texte ou des captures d’écran (PNG, JPEG). Vous pouvez aussi coller une capture avec Ctrl+V."><Icon name="clip" size={15} /> Joindre</button>
+            <MicButton toast={toast} disabled={preview} onText={(t) => { setInput((cur) => (cur.trim() ? `${cur.replace(/\s+$/, '')} ${t}` : t)); setTimeout(() => taRef.current?.focus(), 0); }} />
+            <button className={`btn ghost sm ${showPrompts ? 'on' : ''}`} onClick={() => setShowPrompts(!showPrompts)} title="Modèles de demandes réutilisables, avec des {variables} à remplir"><Icon name="file" size={15} /> Modèles</button>
             <button className={`btn ghost sm`} onClick={() => setPreview(!preview)} title="Aperçu Markdown">{preview ? <><Icon name="edit" size={15} /> Éditer</> : <><Icon name="eye" size={15} /> Aperçu</>}</button>
             {mode === 'chat' ? (
               <div className="seg" style={{ marginLeft: 4 }}>
                 {MODES.map((x) => <button key={x.id} className={chatMode === x.id ? 'on' : ''} title={x.title} onClick={() => setChatMode(x.id)}><Icon name={x.i} size={14} /> {x.label}</button>)}
               </div>
             ) : mode === 'reverse' ? null : (
-              <button className="btn ghost sm mono" onClick={pickFolder} title={projectFolder}><Icon name="folder" size={15} /> {projectFolder ? projectFolder.split(/[\\/]/).pop() : 'Projet…'}</button>
+              <>
+                <button className="btn ghost sm mono" onClick={pickFolder} title={projectFolder}><Icon name="folder" size={15} /> {projectFolder ? projectFolder.split(/[\\/]/).pop() : 'Projet…'}</button>
+                {projectFolder && <IndexButton folder={projectFolder} />}
+              </>
             )}
             <div className="spacer" />
             {runId ? (

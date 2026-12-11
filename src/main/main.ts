@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell, Menu } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, Menu, Notification } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as ollama from './ollama';
@@ -15,11 +15,18 @@ import * as providers from './providers';
 import * as design from './design';
 import * as sys from './system';
 import * as fsx from './fsx';
+import * as semantic from './semantic';
+import * as quick from './quick';
+import * as prompts from './prompts';
+import * as compare from './compare';
+import * as whisper from './whisper';
+import * as scheduler from './scheduler';
 import { isInsideAllowed } from './security';
-import { readJournal, undo, housekeeping } from './journal';
+import { readJournal, undo, undoRun, housekeeping } from './journal';
 import * as winState from './window-state';
-import { loadSettings, saveSettings, listConversations, getConversation, deleteConversation, saveConversation } from './store';
-import type { ConfirmRequest, Settings } from '../shared/types';
+import { loadSettings, saveSettings, listConversations, getConversation, deleteConversation, saveConversation, searchConversations, uid } from './store';
+import { conversationToMarkdown, exportFileName } from '../shared/convExport';
+import type { ConfirmRequest, Conversation, ScheduledTask, Settings } from '../shared/types';
 // Le nom affiché passe à « Kron » ; le dossier de données reste « KronAi » pour ne perdre ni conversations ni réglages.
 // Sauf si un dossier est imposé au lancement (--user-data-dir, utilisé par les tests d'interface).
 if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'KronAi'));
@@ -46,6 +53,9 @@ function confirm(req: ConfirmRequest, signal: AbortSignal): Promise<boolean> {
 }
 
 let designRun: AbortController | null = null;
+let indexRun: AbortController | null = null;
+let compareRun: AbortController | null = null;
+const MAX_IMAGE_BYTES = 15_000_000;
 let previewWin: BrowserWindow | null = null;
 
 /**
@@ -124,7 +134,8 @@ function createWindow() {
   } else {
     Menu.setApplicationMenu(null);
   }
-  win.on('closed', () => { win = null; });
+  // La fenêtre de question rapide, cachée, empêcherait l'application de se fermer.
+  win.on('closed', () => { win = null; quick.dispose(); });
   // Les liens externes s'ouvrent dans le navigateur, jamais dans l'app.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
@@ -138,6 +149,39 @@ function createWindow() {
   });
   if (process.env.KRONAI_DEV_URL) win.loadURL(process.env.KRONAI_DEV_URL);
   else win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+}
+
+/** Montre la fenêtre principale sur une conversation (notification, question rapide). */
+function showConversation(id: string) {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  send('nav:conversation', id);
+}
+
+/** Exécute une tâche planifiée comme une demande normale ; le résultat rejoint l'historique. */
+async function execTask(t: ScheduledTask): Promise<{ conversationId?: string; error?: string }> {
+  const s = loadSettings();
+  const names = (await ollama.listModels().catch(() => [])).map((m) => m.name);
+  const model = [s.modeModels[t.mode], s.defaultModel, names[0]].find((m) => m && names.includes(m));
+  if (!model) return { error: 'Ollama est hors ligne ou aucun modèle n’est installé.' };
+  let conv: Conversation | undefined;
+  await agent.run({ runId: uid('task_'), text: t.prompt, model, mode: t.mode }, (ev) => {
+    if (ev.type === 'done') conv = ev.conversation;
+    send('agent:event', ev);
+  }, confirm);
+  if (!conv) return { error: 'La tâche n’a pas abouti.' };
+  conv.title = `⏰ ${t.name}`;
+  saveConversation(conv);
+  const error = conv.messages.at(-1)?.error;
+  if (Notification.isSupported()) {
+    const n = new Notification({ title: error ? `Tâche « ${t.name} » : erreur` : `Tâche « ${t.name} » terminée`, body: (error || conv.messages.at(-1)?.content || '').slice(0, 180) });
+    const id = conv.id;
+    n.on('click', () => showConversation(id));
+    n.show();
+  }
+  return { conversationId: conv.id, error };
 }
 
 function h(channel: string, fn: (...args: any[]) => any) {
@@ -159,7 +203,17 @@ function registerIpc() {
       ghidra.invalidate();
       ghidra.detect(true).finally(() => send('mcp:changed', null));
     }
+    if (patch.quickShortcut !== undefined && patch.quickShortcut !== before.quickShortcut) quick.register(s.quickShortcut);
     return s;
+  });
+
+  // Question rapide (raccourci global)
+  h('quick:hide', () => quick.hide());
+  h('quick:pending', () => quick.pendingOpen());
+  h('quick:shortcut-status', () => quick.shortcutStatus());
+  h('quick:open-in-app', (id: string) => {
+    quick.hide();
+    showConversation(String(id ?? ''));
   });
 
   // Ollama
@@ -185,25 +239,73 @@ function registerIpc() {
   h('mcp:call', (name: string, args: any) => agent.manualCall(name, args, confirm));
 
   // Agent / conversations
-  h('agent:run', (input: agent.RunInput) => { agent.run(input, (e) => send('agent:event', e), confirm); return true; });
+  // Les événements reviennent à la fenêtre qui a lancé la tâche (fenêtre principale ou question rapide).
+  ipcMain.handle('agent:run', (e, input: agent.RunInput) => {
+    const target = e.sender;
+    agent.run(input, (ev) => { if (!quitting && !target.isDestroyed()) target.send('agent:event', ev); }, confirm);
+    return true;
+  });
   h('agent:abort', (runId: string) => agent.abort(runId));
   h('confirm:respond', (id: string, ok: boolean) => { const r = pendingConfirms.get(id); pendingConfirms.delete(id); r?.(ok); });
   h('conv:list', () => listConversations());
   h('conv:get', (id: string) => getConversation(id));
   h('conv:delete', (id: string) => deleteConversation(id));
   h('conv:rename', (id: string, title: string) => { const c = getConversation(id); if (c) { c.title = title; saveConversation(c); } });
+  h('conv:search', (q: string) => searchConversations(String(q ?? '')));
+  h('conv:export', async (id: string) => {
+    const c = getConversation(id);
+    if (!c) throw new Error('Conversation introuvable.');
+    const r = await dialog.showSaveDialog(win!, { defaultPath: path.join(app.getPath('documents'), exportFileName(c)), filters: [{ name: 'Markdown', extensions: ['md'] }] });
+    if (r.canceled || !r.filePath) return null;
+    fs.writeFileSync(r.filePath, conversationToMarkdown(c), 'utf8');
+    return r.filePath;
+  });
 
   // Skills (/caveman…) et rtk
   h('skills:list', () => skills.listSkills());
   h('skills:save', (name: string, description: string, body: string) => skills.saveCustomSkill(name, description, body));
   h('skills:delete', (name: string) => skills.deleteCustomSkill(name));
   h('skills:open-folder', () => shell.openPath(skills.skillsFolder()));
+  // Comparaison de modèles : les événements reviennent à la fenêtre qui l'a lancée.
+  ipcMain.handle('compare:run', (e, id: string, models: string[], prompt: string) => {
+    const target = e.sender;
+    compareRun?.abort();
+    const ctrl = new AbortController();
+    compareRun = ctrl;
+    const emit = (ev: any) => { if (!quitting && !target.isDestroyed()) target.send('compare:event', ev); };
+    compare.compare(String(id), Array.isArray(models) ? models : [], String(prompt ?? ''), emit, ctrl.signal)
+      .catch((err: any) => { emit({ type: 'error', id, index: -1, error: String(err?.message || err) }); emit({ type: 'end', id }); })
+      .finally(() => { if (compareRun === ctrl) compareRun = null; });
+    return true;
+  });
+  h('compare:cancel', () => { compareRun?.abort(); compareRun = null; });
+
+  // Dictée vocale (whisper.cpp local)
+  h('whisper:status', () => whisper.status());
+  h('whisper:transcribe', (wav: Uint8Array) => whisper.transcribe(wav));
+  h('whisper:open-folder', () => shell.openPath(whisper.modelsFolder()));
+
+  // Tâches planifiées
+  h('tasks:list', () => scheduler.listTasks());
+  h('tasks:save', (t: any) => scheduler.saveTask(t ?? {}));
+  h('tasks:delete', (id: string) => scheduler.deleteTask(String(id ?? '')));
+  h('tasks:run', (id: string) => { void scheduler.runTask(String(id ?? '')); return true; });
+
+  h('prompts:list', () => prompts.listPrompts());
+  h('prompts:save', (p: any) => prompts.savePrompt(p ?? {}));
+  h('prompts:delete', (id: string) => prompts.deletePrompt(String(id ?? '')));
   h('rtk:status', (force?: boolean) => rtk.status(!!force));
   h('rtk:gain', () => rtk.gain());
+
+  // Recherche par le sens dans un projet
+  h('index:status', (folder: string) => semantic.status(String(folder ?? '')));
+  h('index:build', (folder: string) => { indexRun?.abort(); indexRun = new AbortController(); return semantic.indexFolder(String(folder ?? ''), indexRun.signal); });
+  h('index:cancel', () => { indexRun?.abort(); indexRun = null; });
 
   // Journal
   h('journal:list', () => readJournal());
   h('journal:undo', (id: string) => undo(id));
+  h('journal:undo-run', (runId: string) => undoRun(String(runId ?? '')));
   h('journal:open-folder', () => shell.openPath(path.join(app.getPath('userData'), 'logs')));
 
   // Système
@@ -221,6 +323,12 @@ function registerIpc() {
     const r = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'] });
     if (r.canceled) return [];
     return r.filePaths.map((p) => {
+      // Captures d'écran : lues ensuite par un modèle de vision.
+      if (/\.(png|jpe?g)$/i.test(p)) {
+        const size = fs.statSync(p).size;
+        if (size > MAX_IMAGE_BYTES) return { name: path.basename(p), path: p, text: '', error: `Image trop lourde (${Math.round(size / 1e6)} Mo, ${MAX_IMAGE_BYTES / 1e6} Mo au plus).` };
+        return { name: path.basename(p), path: p, text: '', image: fs.readFileSync(p).toString('base64') };
+      }
       const t = fsx.readText(p, 150_000, false);
       if (t.binary) return { name: path.basename(p), path: p, text: '', error: 'Fichier binaire : exportez le code décompilé depuis Ghidra (texte) ou utilisez le module Reverse Engineering.' };
       return { name: path.basename(p), path: p, text: t.text + (t.truncated ? '\n…[fichier tronqué]' : '') };
@@ -348,7 +456,10 @@ else {
     registerIpc();
     housekeeping();
     mcp.setMcpChangeListener(() => send('mcp:changed', mcp.statuses()));
+    semantic.setProgressListener((e) => send('index:event', e));
+    quick.register(loadSettings().quickShortcut);
     createWindow();
+    scheduler.start(execTask, () => send('tasks:changed', null));
     mcp.startAll();
     // Détection de Ghidra en arrière-plan : décide si ses outils sont proposés à l'IA.
     ghidra.detect().then((g) => { if (g.found) send('mcp:changed', null); }).catch(() => {});
