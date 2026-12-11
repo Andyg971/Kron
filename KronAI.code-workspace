@@ -1,0 +1,57 @@
+{
+  "folders": [
+    { "name": "KronAI", "path": "." }
+  ],
+  "settings": {
+    "typescript.tsdk": "node_modules/typescript/lib",
+    "typescript.enablePromptUseWorkspaceTsdk": true,
+    "editor.tabSize": 2,
+    "files.eol": "\n",
+    "files.insertFinalNewline": true,
+    "files.trimTrailingWhitespace": true,
+    "files.exclude": {
+      "**/.git": true
+    },
+    "search.exclude": {
+      "**/node_modules": true,
+      "dist": true,
+      "release": true,
+      "release-win": true,
+      "package-lock.json": true
+    },
+    "files.watcherExclude": {
+      "**/node_modules/**": true,
+      "dist/**": true,
+      "release/**": true,
+      "release-win/**": true
+    }
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      { "label": "dev", "type": "npm", "script": "dev", "isBackground": true, "problemMatcher": [] },
+      { "label": "build", "type": "npm", "script": "build", "group": { "kind": "build", "isDefault": true }, "problemMatcher": [] },
+      { "label": "typecheck", "type": "npm", "script": "typecheck", "problemMatcher": ["$tsc"] },
+      { "label": "test", "type": "npm", "script": "test", "group": { "kind": "test", "isDefault": true }, "problemMatcher": [] },
+      { "label": "test:ui", "type": "npm", "script": "test:ui", "group": "test", "problemMatcher": [] },
+      { "label": "dist:win", "type": "npm", "script": "dist:win", "problemMatcher": [] }
+    ]
+  },
+  "launch": {
+    "version": "0.2.0",
+    "configurations": [
+      {
+        "name": "Electron : processus principal",
+        "type": "node",
+        "request": "launch",
+        "cwd": "${workspaceFolder}",
+        "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron",
+        "windows": { "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron.cmd" },
+        "args": ["."],
+        "preLaunchTask": "build",
+        "outputCapture": "std",
+        "sourceMaps": true
+      }
+    ]
+  }
+}
