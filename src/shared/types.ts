@@ -76,6 +76,8 @@ export interface OllamaModel {
   loaded: boolean;
   sizeVram?: number;
   capabilities?: string[];
+  /** modèle d'origine quand celui-ci a été créé à partir d'un autre (ollama create) */
+  parentModel?: string;
 }
 
 export interface OllamaRunning {
@@ -323,7 +325,8 @@ export type AgentEvent =
 export interface SystemStats {
   cpu: { load: number | null; model: string; cores: number; threads: number };
   mem: { total: number; available: number; used: number };
-  gpu: { name: string; utilization: number | null; sharedUsed: number | null; dedicatedUsed: number | null; source: string }[];
+  /** vramTotal : mémoire vidéo dédiée (octets), lue avec nvidia-smi ; null si inconnue */
+  gpu: { name: string; utilization: number | null; sharedUsed: number | null; dedicatedUsed: number | null; vramTotal: number | null; source: string }[];
   ollama: { connected: boolean; running: OllamaRunning[] };
   ts: number;
 }
