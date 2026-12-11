@@ -3,14 +3,14 @@ import { Icon, type IconName } from './components/Icon';
 import { kron, modelRole } from './api';
 import { isChatModel } from './modelPick';
 import { applyTheme, loadTheme, type Theme } from './theme';
-import type { ConversationHit, ConversationSummary, McpServerStatus, OllamaModel, OllamaStatus, Settings } from '../shared/types';
+import type { ConversationHit, ConversationSummary, McpServerStatus, ModelRole, OllamaModel, OllamaStatus, Settings } from '../shared/types';
 import { cleanError } from './errors';
 
 const SEARCH_DEBOUNCE_MS = 200;
 import { ConfirmHost } from './components/ConfirmHost';
 import { OllamaSetup } from './components/OllamaSetup';
 import { UpdateBanner } from './components/UpdateBanner';
-import { ChatPage } from './pages/ChatPage';
+import { ChatPage, savedMode } from './pages/ChatPage';
 
 // Pages secondaires chargées à la demande : démarrage plus rapide.
 const ModelsPage = lazy(() => import('./pages/ModelsPage').then((m) => ({ default: m.ModelsPage })));
@@ -256,6 +256,13 @@ function TopBar({ section }: { section: Section }) {
   const [refreshed, setRefreshed] = useState(false);
   const installed = ollama.connected && models.some((m) => m.name === model);
   const ready = installed && warm === 'ready';
+  // Le modèle choisi ici devient celui du mode en cours (Paramètres → Modèle par mode), pour qu'une nouvelle conversation le garde.
+  function chooseModel(name: string) {
+    // Lu au moment du choix : le mode du chat est gardé par la page Chat (localStorage), pas dans l'état de la barre.
+    const role: ModelRole | null = section === 'chat' ? (savedMode() as ModelRole) : section === 'code' ? 'code' : section === 'reverse' ? 'reverse' : null;
+    setModel(name);
+    if (role && settings?.autoModel) saveSettings({ modeModels: { ...settings.modeModels, [role]: name } });
+  }
   return (
     <header className="topbar">
       <h1>{title}</h1>
@@ -270,7 +277,7 @@ function TopBar({ section }: { section: Section }) {
       <div className="row" style={{ minWidth: 0, flexShrink: 1 }}>
         <span className={`dot ${ollama.connected ? 'ok' : 'err'}`} title={ollama.connected ? 'Ollama connecté' : ollama.error} />
         {settings?.autoModel && <span className="tag info" title="Kron choisit le modèle selon le mode (Paramètres → Modèle par mode). Vous pouvez quand même en choisir un autre ici.">auto</span>}
-        <select className="select" value={model} onChange={(e) => setModel(e.target.value)} disabled={!models.length}>
+        <select className="select" value={model} onChange={(e) => chooseModel(e.target.value)} disabled={!models.length}>
           {!models.length && <option>{ollama.connected ? 'Aucun modèle installé' : 'Ollama hors ligne'}</option>}
           {models.filter(isChatModel).map((m) => (
             <option key={m.name} value={m.name}>

@@ -240,7 +240,7 @@ const MODES: { id: ChatMode; i: IconName; label: string; title: string }[] = [
   { id: 'reason', i: 'bulb', label: 'Raisonnement', title: 'Réflexion pas à pas, avec accès aux fichiers (qwen3 conseillé)' },
 ];
 
-function savedMode(): ChatMode {
+export function savedMode(): ChatMode {
   // Nouvelle clé : l'ancien choix par défaut (« Rapide », sans outils) donnait l'impression que Desktop Commander ne marchait pas.
   try { const m = localStorage.getItem('kron.chatMode2') as ChatMode; if (m === 'fast' || m === 'chat' || m === 'reason') return m; } catch { /* ignore */ }
   return 'chat';
