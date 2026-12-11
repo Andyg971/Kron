@@ -441,6 +441,23 @@ export function launcher(exe: string, args: string[], platform = process.platfor
   return [process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], true];
 }
 
+/** Caractères qui cassent les blocs `if (...)` des .bat de Ghidra, même entre guillemets (ex. « Program Files (x86) »). */
+const BATCH_UNSAFE = /[()%!^&]/;
+
+/**
+ * Sous Windows, renvoie un chemin du binaire que les .bat de Ghidra acceptent :
+ * le binaire lui-même, ou sinon une copie dans le dossier de travail (sous un nom sans caractère spécial).
+ */
+export function batchSafeBinary(binary: string, work: string, platform = process.platform): string {
+  if (platform !== 'win32' || !BATCH_UNSAFE.test(binary)) return binary;
+  const name = path.basename(binary).replace(new RegExp(BATCH_UNSAFE.source, 'g'), '_');
+  const dir = path.join(work, 'bin');
+  fs.mkdirSync(dir, { recursive: true });
+  const copy = path.join(dir, name);
+  fs.copyFileSync(binary, copy);
+  return copy;
+}
+
 export async function analyze(opts: AnalyzeOptions, emit: (e: GhidraEvent) => void = () => {}): Promise<GhidraAnalysis> {
   const s = loadSettings();
   const binary = expandPath(opts.binary);
@@ -473,7 +490,7 @@ export async function analyze(opts: AnalyzeOptions, emit: (e: GhidraEvent) => vo
 
   const args = [
     work, 'KronTmp',
-    '-import', binary,
+    '-import', batchSafeBinary(binary, work),
     '-scriptPath', scriptDir,
     '-postScript', SCRIPT_NAME, outFile, String(maxFun), '1500000',
     '-deleteProject',

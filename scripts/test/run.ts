@@ -503,6 +503,19 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
     ok(/cmd(\.exe)?$/i.test(c) && v && a[3] === '"\"C:\\Program Files\\ghidra\\support\\analyzeHeadless.bat\" \"C:\\a b\" \"-import\" \"C:\\x & y.exe\""', 'Windows : analyzeHeadless.bat lancé via cmd.exe, arguments entre guillemets (corrige spawn EINVAL)');
     ok(ghidra.launcher('/opt/ghidra/support/analyzeHeadless', ['x'], 'darwin')[0] === '/opt/ghidra/support/analyzeHeadless', 'macOS/Linux : analyzeHeadless lancé directement');
   }
+  {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kron-bat-'));
+    const srcDir = path.join(root, 'Program Files (x86)', 'App');
+    fs.mkdirSync(srcDir, { recursive: true });
+    const bin = path.join(srcDir, 'outil (v2).exe');
+    fs.writeFileSync(bin, 'MZ');
+    const work = path.join(root, 'work');
+    const safe = ghidra.batchSafeBinary(bin, work, 'win32');
+    ok(safe === path.join(work, 'bin', 'outil _v2_.exe') && fs.readFileSync(safe, 'utf8') === 'MZ', 'Windows : binaire sous « Program Files (x86) » copié sans parenthèses pour analyzeHeadless.bat');
+    ok(ghidra.batchSafeBinary(bin, work, 'darwin') === bin, 'macOS/Linux : binaire passé tel quel à Ghidra');
+    ok(ghidra.batchSafeBinary(path.join(root, 'a.exe'), work, 'win32') === path.join(root, 'a.exe'), 'Windows : chemin sans caractère spécial passé tel quel');
+    fs.rmSync(root, { recursive: true, force: true });
+  }
   console.log('\n[Desktop Commander dans tous les modes]');
   fake.state.script = [{ content: 'ok' }];
   await runAgent({ mode: 'fast' as any, text: 'crée un dossier tata sur mon bureau' });
