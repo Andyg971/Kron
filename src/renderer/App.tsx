@@ -44,8 +44,8 @@ const Ctx = createContext<Store>(null as any);
 export const useStore = () => useContext(Ctx);
 
 const NAV: { id: Section; label: string; ico: string }[] = [
-  { id: 'chat', label: 'Chat', ico: 'chat' },
   { id: 'models', label: 'Modèles', ico: 'cpu' },
+  { id: 'chat', label: 'Chat', ico: 'chat' },
   { id: 'code', label: 'Code', ico: 'code' },
   { id: 'design', label: 'Design', ico: 'pen' },
   { id: 'reverse', label: 'Reverse Engineering', ico: 'search' },
