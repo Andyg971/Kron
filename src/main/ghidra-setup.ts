@@ -44,6 +44,7 @@ export async function plan(): Promise<GhidraInstallPlan> {
     ghidraVersion: g.version,
     java: g.java ?? null,
     javaOk: g.java ? g.javaOk !== false : false,
+    javaIsJre: !!g.javaIsJre,
     javaRequired: need,
     needGhidra: !g.found,
     needJava: javaNeeded,

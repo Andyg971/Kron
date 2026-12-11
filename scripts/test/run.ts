@@ -513,6 +513,11 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
     const safe = ghidra.batchSafeBinary(bin, work, 'win32');
     ok(safe === path.join(work, 'bin', 'outil _v2_.exe') && fs.readFileSync(safe, 'utf8') === 'MZ', 'Windows : binaire sous « Program Files (x86) » copié sans parenthèses pour analyzeHeadless.bat');
     ok(ghidra.batchSafeBinary(bin, work, 'darwin') === bin, 'macOS/Linux : binaire passé tel quel à Ghidra');
+    const jre = path.join(root, 'jre'), jdk = path.join(root, 'jdk');
+    fs.mkdirSync(path.join(jre, 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(jdk, 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(jdk, 'bin', process.platform === 'win32' ? 'javac.exe' : 'javac'), '');
+    ok(ghidra.isJdk(jdk) && !ghidra.isJdk(jre) && !ghidra.isJdk(undefined), 'Java : un JRE (sans javac) n’est pas accepté comme JDK pour Ghidra');
     ok(ghidra.batchSafeBinary(path.join(root, 'a.exe'), work, 'win32') === path.join(root, 'a.exe'), 'Windows : chemin sans caractère spécial passé tel quel');
     fs.rmSync(root, { recursive: true, force: true });
   }

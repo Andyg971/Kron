@@ -200,7 +200,7 @@ export function SettingsPage() {
           {gh?.found
             ? <span className="tag ok">Ghidra {gh.version || ''} détecté</span>
             : <span className="tag err">Introuvable</span>}
-          {gh?.java ? <span className={gh.javaOk === false ? 'tag warn' : 'tag'} title={gh.javaOk === false ? `Ghidra demande Java ${gh.javaRequired} ou plus` : undefined}>Java {gh.java}{gh.javaOk === false ? ` — trop ancien (${gh.javaRequired}+ requis)` : ''}</span> : <span className="tag warn">Java non détecté</span>}
+          {gh?.java ? <span className={gh.javaOk === false ? 'tag warn' : 'tag'} title={gh.javaOk === false ? `Ghidra demande Java ${gh.javaRequired} ou plus` : undefined}>Java {gh.java}{gh.javaOk === false ? (gh.javaIsJre ? ` — JRE, un JDK ${gh.javaRequired}+ est requis` : ` — trop ancien (${gh.javaRequired}+ requis)`) : ''}</span> : <span className="tag warn">Java non détecté</span>}
           {gh?.dir && <span className="small muted mono" style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{gh.dir}</span>}
         </div>
         <div className="row wrap">

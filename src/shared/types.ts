@@ -377,6 +377,8 @@ export interface GhidraStatus {
   javaHome?: string;
   javaRequired?: number;   // version minimale annoncée par la documentation de Ghidra
   javaOk?: boolean;        // le Java détecté suffit-il ?
+  /** le Java détecté est un JRE (sans javac) : Ghidra exige un JDK */
+  javaIsJre?: boolean;
   error?: string;
   /** emplacements examinés (affichés pour aider au diagnostic) */
   searched: string[];
@@ -429,6 +431,7 @@ export interface GhidraInstallPlan {
   ghidraVersion?: string;
   java: string | null;
   javaOk: boolean;
+  javaIsJre: boolean;
   javaRequired: number;
   needGhidra: boolean;
   needJava: boolean;
