@@ -324,6 +324,7 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
     const notes = path.join(ALLOWED, 'notes.txt');
     const neuf = path.join(ALLOWED, 'nouveau.txt');
     fs.writeFileSync(notes, 'original\n');
+    saveSettings({ accessMode: 'modify' }); // les tests tournent en lecture seule (voir le début du fichier)
     fake.state.script = [
       { tool_calls: [{ name: 'write_file', arguments: { path: notes, content: 'version 1', mode: 'rewrite' } }] },
       { tool_calls: [{ name: 'write_file', arguments: { path: notes, content: 'version 2', mode: 'rewrite' } }] },
@@ -340,6 +341,7 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
     ok(!fs.existsSync(neuf), 'fichier créé par la tâche : envoyé à la Corbeille');
     ok((await undoRun(userMsg.runId)).undone.length === 0, 'une seconde annulation ne refait rien');
     ok((await undoRun('')).undone.length === 0, 'identifiant vide : rien n’est annulé');
+    saveSettings({ accessMode: 'readonly' });
   }
 
   // Un serveur MCP dont une dépendance manque : l'utilisateur doit lire la cause, pas seulement « Connection closed ».
@@ -807,7 +809,7 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   fs.writeFileSync(path.join(GH, 'docs', 'GettingStarted.md'), '* Java 8 64-bit Runtime and Development Kit (JDK)\n');
   ghidra.invalidate();
   const easy = await ghidra.detect();
-  ok(easy.javaRequired === 8 && (easy.java === null || easy.javaOk === true), 'un Java suffisant est accepté');
+  ok(easy.javaRequired === 8 && (easy.java === null || easy.javaOk === true || easy.javaIsJre === true), 'un Java suffisant est accepté (un JRE seul reste refusé)');
   fs.rmSync(path.join(GH, 'docs'), { recursive: true, force: true });
   ghidra.invalidate();
 
@@ -822,11 +824,18 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(/int main\(void\)/.test(ghidra.codeOf(parsed, { name: 'main' })), 'pseudo-code d’une fonction précise');
   ok(/non incluses/.test(ghidra.codeOf(parsed, { maxChars: 60 })), 'pseudo-code tronqué proprement pour le contexte du modèle');
 
-  const gEv: any[] = [];
-  const an = await ghidra.analyze({ id: 'g1', binary: bin }, (e) => gEv.push(e));
-  ok(an.functions.length === 3 && an.program.format === 'Portable Executable (PE)', 'analyse complète d’un binaire via analyzeHeadless');
-  ok(gEv.some((e) => e.type === 'progress' && /2\/2/.test(e.step)), 'progression de la décompilation remontée à l’interface');
-  ok(!!ghidra.cached(bin), 'résultat mis en cache (pas de seconde analyse)');
+  if ((await ghidra.detect()).javaIsJre) {
+    // Machine avec seulement un JRE : l'analyse est refusée d'emblée, c'est le comportement voulu.
+    let jre = '';
+    try { await ghidra.analyze({ id: 'g0', binary: bin }); } catch (e: any) { jre = e.message; }
+    ok(/JRE, Ghidra demande un JDK/.test(jre), 'seul un JRE installé : analyse refusée tout de suite avec un message clair');
+  } else {
+    const gEv: any[] = [];
+    const an = await ghidra.analyze({ id: 'g1', binary: bin }, (e) => gEv.push(e));
+    ok(an.functions.length === 3 && an.program.format === 'Portable Executable (PE)', 'analyse complète d’un binaire via analyzeHeadless');
+    ok(gEv.some((e) => e.type === 'progress' && /2\/2/.test(e.step)), 'progression de la décompilation remontée à l’interface');
+    ok(!!ghidra.cached(bin), 'résultat mis en cache (pas de seconde analyse)');
+  }
   let refused = '';
   try { await ghidra.analyze({ id: 'g2', binary: path.join(OUTSIDE, 'x.exe') }); } catch (e: any) { refused = e.message; }
   ok(/introuvable|autoris/i.test(refused), 'binaire hors dossiers autorisés refusé par l’analyse');
