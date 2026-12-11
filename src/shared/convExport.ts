@@ -1,7 +1,7 @@
 // Export d'une conversation en Markdown : lisible tel quel, sans les détails internes (prompts, sorties d'outils brutes).
 import type { Conversation, ToolCallRecord } from './types';
 
-const MODE_LABEL: Record<Conversation['mode'], string> = { fast: 'Rapide', chat: 'Agent', code: 'Code', reason: 'Raisonnement' };
+const MODE_LABEL: Record<Conversation['mode'], string> = { fast: 'Rapide', chat: 'Agent', code: 'Code', reason: 'Raisonnement', reverse: 'Reverse Engineering' };
 
 function toolLine(c: ToolCallRecord): string {
   const a = c.args || {};
