@@ -64,7 +64,7 @@ if [ -d "$DIR/.git" ]; then
   fi
 else
   warn "Ce dossier n'est pas un clone git : le code ne sera pas mis à jour."
-  warn "Pour avoir les dernières corrections : git clone https://github.com/Andyg971/KronAi.git"
+  warn "Pour avoir les dernières corrections : git clone https://github.com/Andyg971/Kron.git"
 fi
 VERSION=$(node -p "require('$DIR/package.json').version" 2>/dev/null || echo '?')
 ok "Version : $VERSION"

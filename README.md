@@ -5,10 +5,10 @@
 **Un assistant IA 100 % local pour Windows.**
 Vos modèles Ollama, un accès contrôlé à vos fichiers et à PowerShell, et rien ne sort de votre PC.
 
-[![Télécharger pour Windows](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Windows%20(.exe)-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Andyg971/KronAi/releases/latest/download/Installer-Kron.exe)
-[![Télécharger pour macOS](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-macOS%20Apple%20Silicon%20(.dmg)-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Andyg971/KronAi/releases)
+[![Télécharger pour Windows](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Windows%20(.exe)-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Andyg971/Kron/releases/latest/download/Installer-Kron.exe)
+[![Télécharger pour macOS](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-macOS%20Apple%20Silicon%20(.dmg)-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Andyg971/Kron/releases)
 
-Windows 10/11 64 bits · macOS 12+ Apple Silicon · [toutes les versions](https://github.com/Andyg971/KronAi/releases)
+Windows 10/11 64 bits · macOS 12+ Apple Silicon · [toutes les versions](https://github.com/Andyg971/Kron/releases)
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)
 ![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple&logoColor=white)
@@ -35,11 +35,11 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 
 | Section | Ce que ça fait |
 |---|---|
-| **Chat** | Conversation en streaming, 4 modes (**Rapide**, **Assistant**, **Code**, **Raisonnement**), pièces jointes, rendu Markdown, bouton Arrêter, historique **avec recherche et export Markdown**, bouton **Annuler toute la tâche**, **captures d'écran** lues par un modèle de vision, **dictée vocale** locale, **modèles de demandes** à variables. **Clic droit sur un passage sélectionné** pour y répondre précisément, **skills `/`** (`/caveman`…) et **rtk** pour économiser des tokens. Voir [Répondre à un passage](#répondre-à-un-passage-sélectionné) et [Skills et rtk](#skills-et-rtk--économiser-des-tokens). |
+| **Chat** | Conversation en streaming, 3 modes (**Rapide**, **Agent**, **Raisonnement**) ; Desktop Commander est disponible en Agent et en Raisonnement, et Rapide passe seul en Agent dès que la demande touche vos fichiers, pièces jointes, rendu Markdown, bouton Arrêter, historique **avec recherche et export Markdown**, bouton **Annuler toute la tâche**, **captures d'écran** lues par un modèle de vision, **dictée vocale** locale, **modèles de demandes** à variables. **Clic droit sur un passage sélectionné** pour y répondre précisément, **skills `/`** (`/caveman`…) et **rtk** pour économiser des tokens. Voir [Répondre à un passage](#répondre-à-un-passage-sélectionné) et [Skills et rtk](#skills-et-rtk--économiser-des-tokens). |
 | **Modèles** | Liste des modèles installés, téléchargement avec progression, suppression, chargement/déchargement de la mémoire. **Conseiller** (modèles et contexte adaptés à votre mémoire) et **comparaison de deux modèles** sur la même question. Voir [Choisir ses modèles](#choisir-ses-modèles--conseiller-et-comparaison). |
-| **Code** | Vous choisissez un dossier projet : l'IA l'explore, **propose un plan, attend votre accord**, puis modifie, build et teste. Bouton **Indexer** : l'IA retrouve seule le code utile par le sens de la demande. Voir [Recherche dans un projet](#recherche-dans-un-projet-par-le-sens). |
+| **Code** | Vous choisissez un dossier projet (il devient automatiquement un dossier autorisé) : l'IA l'explore, crée et modifie les fichiers, puis build et teste. Sans dossier, elle crée le projet sur le Bureau. Bouton **Indexer** : l'IA retrouve seule le code utile par le sens de la demande. Voir [Recherche dans un projet](#recherche-dans-un-projet-par-le-sens). |
 | **Design** | Trois modes : **maquette web** (HTML/CSS), **écran mobile** (iPhone 390 × 844 ou Android 412 × 915, barre d'état, barre d'onglets et codes du système), **visuel SVG** (logos, icônes, bannières, affiches). Charte graphique imposée au modèle. L'aperçu rend à la taille d'un vrai écran : la page web en 1280 px réduite pour tenir, l'écran mobile dans un châssis de téléphone. Fenêtre séparée en taille réelle, historique des versions, vue code, retouche de l'existant, export `.html`, `.svg`, `.png`. |
-| **Reverse Engineering** | Analyse de pseudo-code Ghidra/IDA, C/C++ ou assembleur : explication, structures, vulnérabilités, rapport `.md`. **Comparaison de deux versions d'un binaire** (fonctions ajoutées, supprimées, modifiées). |
+| **Reverse Engineering** | Onglet **Analyse de code** : pseudo-code Ghidra/IDA, C/C++ ou assembleur (explication, structures, vulnérabilités, rapport `.md`). Onglet **Agent** : l'IA inspecte vos binaires elle-même avec Desktop Commander (`file`, `strings`, `otool`…). **Comparaison de deux versions d'un binaire** (fonctions ajoutées, supprimées, modifiées). |
 | **Fichiers** | Navigation en lecture seule dans vos dossiers autorisés, aperçu, « Joindre au chat ». |
 | **Outils MCP** | État des serveurs, liste des outils (activables un par un), **journal des actions avec annulation**. |
 | **Performances** | CPU, RAM, GPU en direct, modèle chargé (répartition CPU/GPU), bouton **Vérifier l'utilisation GPU** (lance un vrai `ollama ps`). |
@@ -65,7 +65,7 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 ### Windows — l'installateur
 
 1. Installez **[Ollama pour Windows](https://ollama.com/download)** et lancez-le. *(Kron sait aussi l'installer pour vous : voir ci-dessous.)*
-2. Téléchargez **[Installer-Kron.exe](https://github.com/Andyg971/KronAi/releases/latest/download/Installer-Kron.exe)**.
+2. Téléchargez **[Installer-Kron.exe](https://github.com/Andyg971/Kron/releases/latest/download/Installer-Kron.exe)**.
 3. Lancez-le : Kron s'installe pour votre utilisateur (aucun droit administrateur) et crée un **raccourci sur le Bureau**.
 4. Ouvrez Kron, puis **Modèles** pour télécharger un modèle (`qwen2.5:3b` pour commencer : léger et rapide).
 
@@ -73,7 +73,7 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 
 ### macOS (Apple Silicon)
 
-Téléchargez le `.dmg` depuis les [Releases](https://github.com/Andyg971/KronAi/releases), ouvrez-le et glissez **Kron** dans *Applications*.
+Téléchargez le `.dmg` depuis les [Releases](https://github.com/Andyg971/Kron/releases), ouvrez-le et glissez **Kron** dans *Applications*.
 
 L'application n'est pas certifiée par Apple (la notarisation demande un compte développeur payant). Sur macOS récent, **le premier lancement est refusé et le système propose de mettre Kron à la corbeille**. C'est attendu, et cela ne veut pas dire que le fichier est abîmé.
 
@@ -102,8 +102,8 @@ Kron vérifie au démarrage (si vous êtes en ligne) s'il existe une Release plu
 Prérequis : **Node.js 20+**, et **Ollama** installé.
 
 ```bash
-git clone https://github.com/Andyg971/KronAi.git
-cd KronAi
+git clone https://github.com/Andyg971/Kron.git
+cd Kron
 npm install      # 2 à 4 min la première fois
 npm start        # compile puis ouvre Kron
 ```
@@ -127,7 +127,7 @@ Sur Windows, vous pouvez aussi double-cliquer sur **`Lancer KronAi.cmd`** ; sur 
 1. Vérifiez en haut de l'écran que **Ollama** et **MCP** sont au vert.
 2. Dans **Paramètres**, vérifiez les **dossiers autorisés** (Documents et Bureau par défaut).
 3. Ouvrez **Chat**, choisissez un mode et posez votre question.
-4. Pour que l'IA modifie des fichiers, passez de **Lecture seule** à **Modification** dans la barre du haut. Chaque action sensible vous demandera confirmation.
+4. L'IA peut lire et modifier vos fichiers dans les dossiers autorisés. Chaque action sensible (suppression, déplacement, commande) vous demandera confirmation.
 
 ## Design : maquettes web, écrans mobiles et visuels
 
@@ -327,7 +327,7 @@ Les clés sont chiffrées par votre système (Trousseau sur macOS, DPAPI sur Win
 
 ## Sécurité
 
-- **Lecture seule par défaut.** Le mode Modification s'active volontairement.
+- **Confirmations.** Suppressions, déplacements et commandes vous sont toujours soumis ; les écritures sont sauvegardées et annulables.
 - **Dossiers autorisés** : tout chemin extérieur est bloqué, liens symboliques compris.
 - **Confirmation avec aperçu** (diff, commande, fichiers concernés) pour les écritures, suppressions, déplacements, commandes et arrêts de processus. Les commandes **admin** et **irréversibles** sont signalées en rouge.
 - **Suppression = Corbeille Windows**, jamais définitive.
@@ -374,7 +374,7 @@ Stack : Electron, React, TypeScript, Vite, SDK MCP officiel.
 
 ## Avertissement
 
-Kron donne à une IA la possibilité d'agir sur votre ordinateur. Gardez le mode **Lecture seule** tant que vous n'en avez pas besoin, limitez les dossiers autorisés, et relisez les aperçus avant de confirmer. Les modèles locaux peuvent se tromper.
+Kron donne à une IA la possibilité d'agir sur votre ordinateur. Limitez les dossiers autorisés, et relisez les aperçus avant de confirmer. Les modèles locaux peuvent se tromper.
 
 ---
 

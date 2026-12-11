@@ -20,7 +20,8 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { dataDir } from '../../src/main/store';
-import { evaluate, matchesAutoApprove } from '../../src/main/security';
+import { evaluate, matchesAutoApprove, expandPath } from '../../src/main/security';
+import os from 'node:os';
 import * as skills from '../../src/main/skills';
 import * as rtk from '../../src/main/rtk';
 import * as semantic from '../../src/main/semantic';
@@ -490,13 +491,40 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   const codeReq = fake.state.requests.at(-1);
   ok(Array.isArray(codeReq.tools) && codeReq.tools.length > 0, `mode Programmation : les outils MCP sont envoyés au modèle (${codeReq.tools?.length || 0})`);
   const codeSys = codeReq.messages[0].content;
-  ok(/NEVER answer that you cannot use them/.test(codeSys), 'le prompt interdit au modèle de prétendre qu’il n’a pas accès aux outils');
+  ok(/never say you cannot use them/.test(codeSys) && /never give manual steps/.test(codeSys), 'le prompt interdit au modèle de prétendre qu’il n’a pas accès aux outils');
   // « utilise Desktop Commander » → le modèle ne voit que read_file, write_file… et répondait
   // qu'il ne connaissait pas cet outil. Le nom du serveur doit donc figurer dans le prompt.
-  ok(/« Desktop Commander » MCP server/.test(codeSys) && /they mean these tools/.test(codeSys), 'le modèle sait que ses outils SONT « Desktop Commander »');
+  ok(/« Desktop Commander » MCP server/.test(codeSys) && /any spelling/.test(codeSys), 'le modèle sait que ses outils SONT « Desktop Commander »');
   ok(!JSON.stringify(codeReq.tools).includes('Desktop Commander'), 'le nom n’apparaît nulle part dans la liste des outils : c’est bien le prompt qui doit le dire');
-  ok(/READ-ONLY still allows reading/.test(codeSys) && /switch to « Modification »/.test(codeSys), 'en lecture seule, le modèle doit nommer la vraie cause, pas inventer un manque d’outils');
-  ok(/ask the user to pick one with the 📂 button/.test(codeSys), 'sans dossier de projet, le modèle demande d’en choisir un au lieu d’inventer des chemins');
+  ok(/create the project in a new folder on the Desktop/.test(codeSys), 'sans dossier de projet, le modèle crée le projet sur le Bureau au lieu de refuser d’agir');
+
+  {
+    const [c, a, v] = ghidra.launcher('C:\\Program Files\\ghidra\\support\\analyzeHeadless.bat', ['C:\\a b', '-import', 'C:\\x & y.exe'], 'win32');
+    ok(/cmd(\.exe)?$/i.test(c) && v && a[3] === '"\"C:\\Program Files\\ghidra\\support\\analyzeHeadless.bat\" \"C:\\a b\" \"-import\" \"C:\\x & y.exe\""', 'Windows : analyzeHeadless.bat lancé via cmd.exe, arguments entre guillemets (corrige spawn EINVAL)');
+    ok(ghidra.launcher('/opt/ghidra/support/analyzeHeadless', ['x'], 'darwin')[0] === '/opt/ghidra/support/analyzeHeadless', 'macOS/Linux : analyzeHeadless lancé directement');
+  }
+  console.log('\n[Desktop Commander dans tous les modes]');
+  fake.state.script = [{ content: 'ok' }];
+  await runAgent({ mode: 'fast' as any, text: 'crée un dossier tata sur mon bureau' });
+  ok(fake.state.requests.at(-1).tools?.length > 0, 'Rapide + demande sur les fichiers : passe seul en Agent avec les outils');
+  fake.state.script = [{ content: 'ok' }];
+  await runAgent({ mode: 'fast' as any, text: 'Explique-moi TCP et UDP' });
+  ok(!fake.state.requests.at(-1).tools, 'Rapide + question générale : reste sans outils');
+  fake.state.script = [{ content: 'ok' }];
+  await runAgent({ mode: 'reason' as any, text: 'combien de fichiers dans mon bureau ?' });
+  ok(fake.state.requests.at(-1).tools?.length > 0, 'Raisonnement : les outils sont envoyés');
+  fake.state.script = [{ content: 'ok' }];
+  await runAgent({ mode: 'reverse' as any, text: 'analyse ce binaire' });
+  const revReq = fake.state.requests.at(-1);
+  ok(revReq.tools?.length > 0 && /reverse engineering/.test(revReq.messages[0].content), 'Reverse Engineering (agent) : outils + consigne de reverse');
+  const PROJ = path.join(OUTSIDE, 'projet');
+  fs.mkdirSync(PROJ, { recursive: true });
+  const before = loadSettings().allowedFolders;
+  fake.state.script = [{ content: 'ok' }];
+  await runAgent({ mode: 'code', text: 'lis le projet', projectFolder: PROJ });
+  ok(loadSettings().allowedFolders.some((f) => path.resolve(f) === path.resolve(PROJ)), 'Code : le dossier projet choisi devient un dossier autorisé');
+  saveSettings({ allowedFolders: before });
+  ok(expandPath('Desktop/x.txt') === path.join(os.homedir(), 'Desktop', 'x.txt'), 'chemin relatif résolu depuis le dossier personnel (pas depuis « / » du Finder)');
   fake.state.script = [{ content: 'ok' }];
   await runAgent({ mode: 'fast', text: 'bonjour' });
   ok(!fake.state.requests.at(-1).tools, 'mode Rapide : toujours aucun outil (c’est ce qui le rend rapide)');
@@ -676,6 +704,7 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   const wb = `http://127.0.0.1:${(web.address() as any).port}`;
   ghSetup._allowLocalForTests(true);
 
+  ok(update.isRepoUrl('https://github.com/Andyg971/Kron/releases/download/v2/Installer-Kron.exe') && update.isRepoUrl('https://github.com/Andyg971/KronAi/releases/latest') && !update.isRepoUrl('https://github.com/autre/Kron/releases'), 'liens de mise à jour : dépôt Kron et ancien nom KronAi acceptés, autres refusés');
   const up = await update.check(wb + '/api/release', '1.3.4');
   ok(up.available && up.latest === '9.9.9' && /releases/.test(up.url || ''), 'une Release plus récente est signalée');
   ok(process.platform === 'win32' ? /\.exe$/.test(up.download || '') : process.platform === 'darwin' ? /\.dmg$/.test(up.download || '') : true, 'le bon fichier d’installation est proposé pour ce système');

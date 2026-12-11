@@ -3,8 +3,8 @@
 import { app, shell } from 'electron';
 import type { UpdateInfo } from '../shared/types';
 
-export const RELEASES_API = 'https://api.github.com/repos/Andyg971/KronAi/releases/latest';
-export const RELEASES_PAGE = 'https://github.com/Andyg971/KronAi/releases/latest';
+export const RELEASES_API = 'https://api.github.com/repos/Andyg971/Kron/releases/latest';
+export const RELEASES_PAGE = 'https://github.com/Andyg971/Kron/releases/latest';
 
 /** « 1.3.10 » > « 1.3.9 » : comparaison numérique, pas alphabétique. */
 export function isNewer(latest: string, current: string): boolean {
@@ -41,7 +41,11 @@ export async function check(api = RELEASES_API, current = app.getVersion()): Pro
   }
 }
 
-/** N'ouvre que les pages du dépôt Kron. */
+/** N'ouvre que les pages du dépôt Kron (ancien nom : KronAi, GitHub redirige). */
+export function isRepoUrl(url: string): boolean {
+  return /^https:\/\/github\.com\/Andyg971\/(Kron|KronAi)\//i.test(url);
+}
+
 export function open(url: string) {
-  if (/^https:\/\/github\.com\/Andyg971\/KronAi\//.test(url)) return shell.openExternal(url);
+  if (isRepoUrl(url)) return shell.openExternal(url);
 }

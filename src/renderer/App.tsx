@@ -148,7 +148,7 @@ export function App() {
   const store: Store = { settings, saveSettings, models, refreshModels, ollama, mcp, model, setModel, warm, conversations, refreshConversations, go, toast };
   const dc = mcp.find((m) => m.id === 'desktop-commander');
   const historyMode = section === 'code' ? 'code' : 'chat';
-  const inMode = (c: ConversationSummary) => (historyMode === 'code' ? c.mode === 'code' : c.mode !== 'code');
+  const inMode = (c: ConversationSummary) => (historyMode === 'code' ? c.mode === 'code' : c.mode !== 'code' && c.mode !== 'reverse');
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<ConversationHit[] | null>(null);
   useEffect(() => {

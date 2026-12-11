@@ -28,7 +28,8 @@ import { loadSettings, saveSettings, listConversations, getConversation, deleteC
 import { conversationToMarkdown, exportFileName } from '../shared/convExport';
 import type { ConfirmRequest, Conversation, ScheduledTask, Settings } from '../shared/types';
 // Le nom affiché passe à « Kron » ; le dossier de données reste « KronAi » pour ne perdre ni conversations ni réglages.
-app.setPath('userData', path.join(app.getPath('appData'), 'KronAi'));
+// Sauf si un dossier est imposé au lancement (--user-data-dir, utilisé par les tests d'interface).
+if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'KronAi'));
 
 
 let win: BrowserWindow | null = null;

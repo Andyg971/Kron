@@ -1,7 +1,7 @@
 // Types partagés entre le processus principal (Node/Electron) et l'interface React.
 
 export type AccessMode = 'readonly' | 'modify';
-export type ChatMode = 'fast' | 'chat' | 'code' | 'reason';
+export type ChatMode = 'fast' | 'chat' | 'code' | 'reason' | 'reverse';
 
 export interface McpServerConfig {
   id: string;            // identifiant court, ex. "desktop-commander", "ghidra"

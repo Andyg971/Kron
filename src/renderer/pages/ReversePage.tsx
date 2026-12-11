@@ -6,6 +6,8 @@ import { useStore } from '../App';
 import { Markdown } from '../components/Markdown';
 import type { GhidraAnalysis, GhidraEvent, GhidraStatus, ReEvent, ReJob } from '../../shared/types';
 import { pickModel } from '../modelPick';
+import { ChatPage } from './ChatPage';
+import { Icon } from '../components/Icon';
 
 const TASKS: { id: ReJob['task']; label: string; desc: string }[] = [
   { id: 'explain', label: 'Expliquer les fonctions', desc: 'Rôle de chaque fonction, entrées/sorties, noms suggérés' },
@@ -44,10 +46,13 @@ function buildStrings(a: GhidraAnalysis, max = 1200): string {
 
 export function ReversePage() {
   const { models, toast, model, setModel, settings, saveSettings, go } = useStore();
+  // Deux façons de travailler : analyser du pseudo-code collé, ou laisser l'agent inspecter les fichiers (Desktop Commander).
+  const [tab, setTab] = useState<'analyse' | 'agent'>('analyse');
+  const [agentConv, setAgentConv] = useState<string | null>(null);
   // Modèle partagé avec la barre du haut : un seul modèle chargé en RAM à la fois.
   useEffect(() => {
-    if (settings?.autoModel && models.length) setModel(pickModel('reverse', settings, models, model));
-  }, [settings?.autoModel, settings?.modeModels?.reverse, models.length]);
+    if (tab === 'analyse' && settings?.autoModel && models.length) setModel(pickModel('reverse', settings, models, model));
+  }, [tab, settings?.autoModel, settings?.modeModels?.reverse, models.length]);
 
   const [task, setTask] = useState<ReJob['task']>('explain');
   const [language, setLanguage] = useState<ReJob['language']>('auto');
@@ -154,9 +159,29 @@ export function ReversePage() {
   const lines = code ? code.split('\n').length : 0;
   const busy = !!gjob;
 
+  const tabs = (
+    <div className="seg" role="tablist" aria-label="Mode de travail">
+      <button type="button" className={tab === 'analyse' ? 'on' : ''} onClick={() => setTab('analyse')}><Icon name="search" size={14} /> Analyse de code</button>
+      <button type="button" className={tab === 'agent' ? 'on' : ''} onClick={() => setTab('agent')} title="L’IA inspecte vos binaires et fichiers avec Desktop Commander"><Icon name="wrench" size={14} /> Agent (Desktop Commander)</button>
+    </div>
+  );
+  if (tab === 'agent') {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+        <div className="row" style={{ padding: '14px 26px 0', flexShrink: 0 }}>{tabs}</div>
+        <div style={{ flex: 1, minHeight: 0 }}>
+          <ChatPage active mode="reverse" conversationId={agentConv} onConversation={setAgentConv} pendingAttach={null} clearAttach={() => {}} />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="page" style={{ maxWidth: 1400 }}>
-      <h2>Reverse Engineering</h2>
+      <div className="row wrap" style={{ justifyContent: 'space-between', gap: 12 }}>
+        <h2 style={{ margin: 0 }}>Reverse Engineering</h2>
+        {tabs}
+      </div>
       <p className="lead">Décompilation d’un binaire avec Ghidra, puis analyse du pseudo-code par un modèle local. Rien ne quitte votre machine.</p>
 
       {/* ---------- Ghidra ---------- */}

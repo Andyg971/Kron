@@ -43,7 +43,7 @@ export function expandPath(p: string): string {
   if (!p) return p;
   let s = String(p).trim().replace(/^["']|["']$/g, '');
   if (s === '~' || s.startsWith('~/') || s.startsWith('~\\')) s = path.join(os.homedir(), s.slice(1));
-  return path.resolve(s);
+  return path.resolve(os.homedir(), s);
 }
 
 /** Résout les liens symboliques (sur le chemin existant le plus proche) pour éviter les contournements. */
