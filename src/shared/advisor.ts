@@ -8,6 +8,8 @@ const SYSTEM_RESERVE = (total: number) => Math.max(3 * GB, total * 0.2);
 const RUNTIME_OVERHEAD = 0.5 * GB;
 /** cache du contexte (KV) : ≈ 8 Ko par token et par milliard de paramètres, pour les modèles récents (GQA) */
 const KV_BYTES_PER_TOKEN_PER_B = 8e3;
+/** part de la mémoire vidéo dédiée qu'Ollama peut prendre (le reste sert à l'affichage) */
+const VRAM_SHARE = 0.9;
 /** en dessous de cette part de la mémoire utilisable, le modèle tourne à l'aise */
 const COMFORT = 0.75;
 export const CTX_STEPS = [4096, 8192, 16384, 32768];
@@ -29,10 +31,18 @@ export const CANDIDATES: Candidate[] = [
   { name: 'qwen3:32b', role: 'Raisonnement', size: 20 * GB, params: 32.8 },
   { name: 'qwen2.5vl:3b', role: 'Lecture d’images', size: 3.2 * GB, params: 3.8 },
   { name: 'qwen2.5vl:7b', role: 'Lecture d’images', size: 6 * GB, params: 8.3 },
+  // MoE : 35 milliards de paramètres dont 3 actifs par token, d'où une vitesse correcte même réparti entre GPU et processeur.
+  // params = actifs : seule 1 couche sur 4 a une attention complète, le cache du contexte reste petit.
+  { name: 'hf.co/bartowski/Qwen4-35B-A3B-GGUF:IQ3_XXS', role: 'Polyvalent (Qwen4)', size: 28.8 * GB, params: 3 },
 ];
 
-/** Milliards de paramètres : lus dans « 7.6B » / « 500M », sinon déduits de la taille (≈ 0,6 octet par paramètre en Q4). */
+/**
+ * Milliards de paramètres pour estimer le cache du contexte : lus dans « 7.6B » / « 500M », sinon déduits de la taille
+ * (≈ 0,6 octet par paramètre en Q4). Pour un MoE nommé « …-a3b », on prend les paramètres actifs.
+ */
 export function paramsOf(m: ModelLike): number {
+  const moe = /[-_]a(\d+(?:\.\d+)?)b\b/i.exec(m.name);
+  if (moe) return Number(moe[1]);
   const r = /([\d.]+)\s*([BM])/i.exec(m.parameterSize || '');
   if (r) return Number(r[1]) / (r[2].toUpperCase() === 'M' ? 1000 : 1);
   return m.size / (0.6 * GB);
@@ -43,8 +53,9 @@ export function memoryNeed(size: number, params: number, numCtx: number): number
   return size + numCtx * KV_BYTES_PER_TOKEN_PER_B * params + RUNTIME_OVERHEAD;
 }
 
-export function usableMemory(totalBytes: number): number {
-  return Math.max(0, totalBytes - SYSTEM_RESERVE(totalBytes));
+/** Mémoire utilisable par un modèle : la RAM moins la réserve du système, plus la mémoire vidéo dédiée (Ollama y place une partie des couches). */
+export function usableMemory(totalBytes: number, vramBytes = 0): number {
+  return Math.max(0, totalBytes - SYSTEM_RESERVE(totalBytes)) + vramBytes * VRAM_SHARE;
 }
 
 export function verdict(need: number, usable: number): Verdict {
@@ -53,8 +64,8 @@ export function verdict(need: number, usable: number): Verdict {
 }
 
 /** Plus grand contexte avec lequel ce modèle reste à l'aise (au moins le plus petit palier). */
-export function bestContext(size: number, params: number, totalBytes: number): number {
-  const usable = usableMemory(totalBytes);
+export function bestContext(size: number, params: number, totalBytes: number, vramBytes = 0): number {
+  const usable = usableMemory(totalBytes, vramBytes);
   let best = CTX_STEPS[0];
   for (const c of CTX_STEPS) if (verdict(memoryNeed(size, params, c), usable) === 'ok') best = c;
   return best;
@@ -63,8 +74,8 @@ export function bestContext(size: number, params: number, totalBytes: number): n
 export interface Advice {
   usable: number;
   installed: { name: string; need: number; verdict: Verdict }[];
-  /** pour chaque usage, le modèle le plus capable qui tient à l'aise */
-  suggested: (Candidate & { need: number })[];
+  /** pour chaque usage, le modèle le plus capable qui tient à l'aise, sinon celui qui tient tout juste */
+  suggested: (Candidate & { need: number; verdict: Verdict })[];
   /** contexte conseillé pour le modèle actif (ou d'après la mémoire seule) */
   numCtx: number;
   gpuNote: string;
@@ -79,21 +90,25 @@ export function gpuNote(gpus: string[], platform: string): string {
   return 'Pas de carte graphique reconnue : Ollama calcule sur le processeur. Préférez les petits modèles.';
 }
 
-export function advise(totalBytes: number, installed: ModelLike[], active: string, gpus: string[], platform: string, numCtx: number): Advice {
-  const usable = usableMemory(totalBytes);
+export function advise(totalBytes: number, installed: ModelLike[], active: string, gpus: string[], platform: string, numCtx: number, vramBytes = 0): Advice {
+  const usable = usableMemory(totalBytes, vramBytes);
   const inst = installed.map((m) => {
     const need = memoryNeed(m.size, paramsOf(m), numCtx);
     return { name: m.name, need, verdict: verdict(need, usable) };
   });
   const roles = Array.from(new Set(CANDIDATES.map((c) => c.role)));
   const suggested = roles.flatMap((role) => {
-    const fits = CANDIDATES.filter((c) => c.role === role)
-      .map((c) => ({ ...c, need: memoryNeed(c.size, c.params, numCtx) }))
-      .filter((c) => verdict(c.need, usable) === 'ok');
-    return fits.length ? [fits[fits.length - 1]] : [];
+    const all = CANDIDATES.filter((c) => c.role === role).map((c) => {
+      const need = memoryNeed(c.size, c.params, numCtx);
+      return { ...c, need, verdict: verdict(need, usable) };
+    });
+    const ok = all.filter((c) => c.verdict === 'ok');
+    const tight = all.filter((c) => c.verdict === 'tight');
+    const pick = ok.length ? ok : tight;
+    return pick.length ? [pick[pick.length - 1]] : [];
   });
   const act = installed.find((m) => m.name === active);
-  const ctx = act ? bestContext(act.size, paramsOf(act), totalBytes)
+  const ctx = act ? bestContext(act.size, paramsOf(act), totalBytes, vramBytes)
     : totalBytes <= 8 * GB ? 4096 : totalBytes <= 16 * GB ? 8192 : totalBytes <= 32 * GB ? 16384 : 32768;
   return { usable, installed: inst, suggested, numCtx: ctx, gpuNote: gpuNote(gpus, platform) };
 }

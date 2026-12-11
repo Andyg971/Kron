@@ -255,6 +255,13 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
     ok(a32.suggested.find((c) => c.role === 'Programmation')?.name === 'qwen2.5-coder:14b', '32 Go : le meilleur modèle de code qui tient est proposé');
     ok(a32.numCtx > a8.numCtx && advisor.CTX_STEPS.includes(a32.numCtx), 'contexte conseillé plus grand avec plus de mémoire, sur un palier connu');
     ok(/NVIDIA/.test(a32.gpuNote), 'carte NVIDIA reconnue');
+    ok(advisor.usableMemory(32 * GB, 10 * GB) - advisor.usableMemory(32 * GB) === 9 * GB, 'la mémoire vidéo dédiée s’ajoute à la mémoire utilisable');
+    ok(advisor.paramsOf({ name: 'qwen4-35b-a3b:iq3', size: 28.8 * GB, parameterSize: '56.4B' }) === 3, 'MoE « -a3b » : le contexte est estimé sur les paramètres actifs');
+    const qwen4 = (a: ReturnType<typeof advisor.advise>) => a.suggested.find((c) => /Qwen4/.test(c.name));
+    ok(!qwen4(advisor.advise(33.5 * GB, inst, '', ['NVIDIA GeForce RTX 3080'], 'win32', 32768)), '32 Go sans mémoire vidéo : Qwen4 n’est pas proposé');
+    const a32v = advisor.advise(33.5 * GB, inst, '', ['NVIDIA GeForce RTX 3080'], 'win32', 32768, 10.7 * GB);
+    ok(qwen4(a32v)?.verdict === 'tight', '32 Go + 10 Go de mémoire vidéo : Qwen4 est proposé, signalé comme limite');
+    ok(a32v.suggested.find((c) => c.role === 'Programmation')?.verdict === 'ok', 'un usage garde son modèle « fluide » quand il en existe un');
   }
 
   console.log('\n[MCP Desktop Commander]');

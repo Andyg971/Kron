@@ -24,6 +24,7 @@ export function modelRole(name: string) {
   if (/coder/i.test(name) && /qwen/i.test(name)) return 'Programmation';
   if (/deepseek-coder/i.test(name)) return 'Reverse engineering';
   if (/qwen3/i.test(name)) return 'Raisonnement & calcul';
+  if (/qwen4/i.test(name)) return 'Polyvalent (raisonnement, code, images)';
   if (/^qwen2\.5:(0\.5|1\.5|3)b/i.test(name)) return 'Rapide';
   return '';
 }

@@ -116,6 +116,18 @@ async function detectGpuNames(): Promise<string[]> {
   return [];
 }
 
+/** Mémoire vidéo des cartes NVIDIA, par nom (octets). nvidia-smi est installé avec le pilote. */
+let vramByName: Map<string, number> | null = null;
+async function detectVram(): Promise<Map<string, number>> {
+  const out = await run('nvidia-smi', ['--query-gpu=name,memory.total', '--format=csv,noheader,nounits']);
+  const map = new Map<string, number>();
+  for (const line of out.split(/\r?\n/)) {
+    const m = /^(.+),\s*(\d+)\s*$/.exec(line.trim());
+    if (m) map.set(m[1].trim(), Number(m[2]) * 1024 * 1024);
+  }
+  return map;
+}
+
 let physicalCores = 0;
 async function detectPhysicalCores(): Promise<number> {
   if (process.platform === 'darwin') return Number((await run('sysctl', ['-n', 'hw.physicalcpu'])).trim()) || 0;
@@ -132,6 +144,7 @@ export async function stats(): Promise<SystemStats> {
   const available = await availableMemory();
   if (!gpuNames) gpuNames = await detectGpuNames().catch(() => []);
   if (!physicalCores) physicalCores = await detectPhysicalCores().catch(() => 0);
+  if (!vramByName) vramByName = await detectVram().catch(() => new Map());
   const cpus = os.cpus();
   // Les compteurs GPU prennent ~1 s : on les rafraîchit en arrière-plan.
   const counters = process.platform === 'win32' ? windowsGpuCounters : process.platform === 'darwin' ? macGpuCounters : null;
@@ -153,6 +166,7 @@ export async function stats(): Promise<SystemStats> {
       utilization: i === 0 ? lastGpu.utilization : null,
       sharedUsed: i === 0 ? lastGpu.shared : null,
       dedicatedUsed: i === 0 ? lastGpu.dedicated : null,
+      vramTotal: vramByName!.get(name) ?? null,
       source: GPU_SOURCE[process.platform] ?? 'Non disponible sur ce système',
     })),
     ollama: { connected, running },

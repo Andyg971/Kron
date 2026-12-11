@@ -19,6 +19,7 @@ const RECOMMENDED = [
   { name: 'deepseek-coder:6.7b', role: 'Reverse engineering', size: '≈ 3,8 Go', needGo: 8 },
   { name: 'qwen2.5vl:3b', role: 'Lecture des captures d’écran', size: '≈ 3,2 Go', needGo: 8 },
   { name: 'devstral:24b', role: 'Design et code, le plus capable en local', size: '≈ 14 Go', needGo: 24 },
+  { name: 'hf.co/bartowski/Qwen4-35B-A3B-GGUF:IQ3_XXS', role: 'Qwen4 polyvalent (MoE, 3B actifs) : la mémoire vidéo compte', size: '≈ 28,8 Go', needGo: 32 },
 ];
 
 export function ModelsPage() {
@@ -58,10 +59,12 @@ export function ModelsPage() {
     setBusy(false);
   }
 
-  const installed = new Set(models.map((m) => m.name));
+  // un modèle créé à partir d'un autre (ollama create) compte comme son modèle d'origine
+  const installed = new Set(models.flatMap((m) => (m.parentModel ? [m.name, m.parentModel] : [m.name])));
   const [platform, setPlatform] = useState('');
   useEffect(() => { kron.app.info().then((i: any) => setPlatform(i.platform)).catch(() => {}); }, []);
-  const advice = sys && settings ? advise(sys.mem.total, models, model, sys.gpu.map((g) => g.name), platform, settings.numCtx) : null;
+  const vram = sys ? sys.gpu.reduce((t, g) => t + (g.vramTotal || 0), 0) : 0;
+  const advice = sys && settings ? advise(sys.mem.total, models, model, sys.gpu.map((g) => g.name), platform, settings.numCtx, vram) : null;
   const verdictOf = (name: string) => advice?.installed.find((x) => x.name === name)?.verdict;
 
   return (
@@ -115,7 +118,7 @@ export function ModelsPage() {
         <div className="card" style={{ marginBottom: 16 }}>
           <h3>Conseiller</h3>
           <p className="small muted" style={{ marginTop: 0 }}>
-            {ramGo} Go de mémoire, dont environ {fmtBytes(advice.usable)} utilisables par un modèle (le reste est laissé au système). {advice.gpuNote}
+            {ramGo} Go de mémoire{vram ? ` + ${Math.round(vram / 1e9)} Go de mémoire vidéo` : ''}, dont environ {fmtBytes(advice.usable)} utilisables par un modèle (le reste est laissé au système). {advice.gpuNote}
           </p>
           <div className="row wrap" style={{ marginBottom: 10 }}>
             <span>Contexte conseillé{model ? <> pour <span className="mono">{model}</span></> : ''} : <b>{advice.numCtx.toLocaleString('fr-FR')} tokens</b></span>
@@ -125,13 +128,13 @@ export function ModelsPage() {
           </div>
           {advice.suggested.length > 0 ? (
             <table className="table">
-              <thead><tr><th>Usage</th><th>Modèle le plus capable qui tient à l’aise</th><th>Mémoire estimée</th><th /></tr></thead>
+              <thead><tr><th>Usage</th><th>Modèle le plus capable qui tient</th><th>Mémoire estimée</th><th /></tr></thead>
               <tbody>
                 {advice.suggested.map((c) => (
                   <tr key={c.name}>
                     <td>{c.role}</td>
                     <td className="mono">{c.name}</td>
-                    <td>{fmtBytes(c.need)}</td>
+                    <td>{fmtBytes(c.need)}{c.verdict !== 'ok' && <span className={`tag ${VERDICT[c.verdict].cls}`} style={{ marginLeft: 4 }} title={VERDICT[c.verdict].title}>{VERDICT[c.verdict].label}</span>}</td>
                     <td style={{ textAlign: 'right' }}>{installed.has(c.name) ? <span className="tag ok">installé</span> : pulls[c.name] ? null : <button className="btn sm" disabled={!ollama.connected} onClick={() => pull(c.name)}>Télécharger</button>}</td>
                   </tr>
                 ))}

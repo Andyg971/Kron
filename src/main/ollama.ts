@@ -98,6 +98,7 @@ export async function listModels(): Promise<OllamaModel[]> {
         loaded: !!r,
         sizeVram: r?.sizeVram,
         capabilities: await capabilities(m.name),
+        parentModel: m.details?.parent_model || undefined,
       } as OllamaModel;
     }),
   );
