@@ -272,7 +272,7 @@ function TopBar({ section }: { section: Section }) {
             </option>
           ))}
         </select>
-        {ollama.connected && model && <span className={`tag ${warm === 'ready' ? 'ok' : 'warn'}`} title="Le modèle est préchargé en mémoire pour répondre plus vite">{warm === 'ready' ? 'prêt' : 'chargement…'}</span>}
+        {ollama.connected && models.some((m) => m.name === model) && <span className={`tag ${warm === 'ready' ? 'ok' : 'warn'}`} title="Le modèle est préchargé en mémoire pour répondre plus vite">{warm === 'ready' ? 'prêt' : 'chargement…'}</span>}
         <button className="btn ghost sm" title="Actualiser la liste des modèles" onClick={refreshModels} aria-label="Actualiser la liste des modèles"><Icon name="refresh" size={15} /></button>
 </div>
     </header>
