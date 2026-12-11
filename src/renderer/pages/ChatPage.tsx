@@ -318,6 +318,12 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
     setModelOffer(suggested !== model ? { mode: MODES.find((x) => x.id === m)?.label || m, name: suggested } : null);
     setChatMode(m);
   }
+  /** Le choix devient le modèle du mode (Paramètres → Modèle par mode) : il survit aux nouvelles conversations et au redémarrage. */
+  function chooseModeModel(name: string) {
+    setModelOffer(null);
+    setModel(name);
+    if (settings) saveSettings({ modeModels: { ...settings.modeModels, [chatMode]: name } });
+  }
   useEffect(() => {
     if (keepModel.current) { keepModel.current = false; return; }
     if (!active || !settings?.autoModel || !models.length) return;
@@ -534,8 +540,8 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
           {modelOffer && modelOffer.name !== model && (
             <div className="row wrap small model-offer">
               <span>Mode {modelOffer.mode} : garder <b className="mono">{model}</b> ou passer à <b className="mono">{modelOffer.name}</b> ?</span>
-              <button className="btn sm" onClick={() => setModelOffer(null)}>Garder {model}</button>
-              <button className="btn ghost sm" onClick={() => { setModel(modelOffer.name); setModelOffer(null); }}>Passer à {modelOffer.name}</button>
+              <button className="btn sm" onClick={() => chooseModeModel(model)}>Garder {model}</button>
+              <button className="btn ghost sm" onClick={() => chooseModeModel(modelOffer.name)}>Passer à {modelOffer.name}</button>
             </div>
           )}
           {attachments.length > 0 && (
