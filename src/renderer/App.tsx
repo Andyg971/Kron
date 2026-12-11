@@ -44,7 +44,6 @@ const Ctx = createContext<Store>(null as any);
 export const useStore = () => useContext(Ctx);
 
 const NAV: { id: Section; label: string; ico: string }[] = [
-  { id: 'models', label: 'Modèles', ico: 'cpu' },
   { id: 'chat', label: 'Chat', ico: 'chat' },
   { id: 'code', label: 'Code', ico: 'code' },
   { id: 'design', label: 'Design', ico: 'pen' },
@@ -53,6 +52,7 @@ const NAV: { id: Section; label: string; ico: string }[] = [
   { id: 'mcp', label: 'Outils MCP', ico: 'plug' },
   { id: 'perf', label: 'Performances système', ico: 'chart' },
   { id: 'providers', label: 'Connecteurs IA', ico: 'link' },
+  { id: 'models', label: 'Modèles', ico: 'cpu' },
   { id: 'settings', label: 'Paramètres', ico: 'sliders' },
 ];
 
