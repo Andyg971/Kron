@@ -264,6 +264,7 @@ label.field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px
 .sel-sep { height: 1px; background: var(--line); margin: 4px 2px; }
 .quote-list { display: flex; flex-direction: column; gap: 5px; margin-bottom: 7px; }
 .quote-chip { display: flex; align-items: flex-start; gap: 8px; border-left: 3px solid var(--accent); background: var(--bg-2); border-radius: 0 7px 7px 0; padding: 5px 8px; font-size: 12.5px; color: var(--text-2); }
+.model-offer { gap: 8px; border-left: 3px solid var(--accent); background: var(--bg-2); border-radius: 0 7px 7px 0; padding: 6px 8px; margin-bottom: 7px; color: var(--text-2); }
 .quote-chip .qa, .quote-ref .qa { color: var(--accent); flex-shrink: 0; }
 .quote-chip .qt, .quote-ref .qt { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
 .quote-chip button { border: 0; background: none; cursor: pointer; color: var(--muted); padding: 0 2px; }

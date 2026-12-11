@@ -288,7 +288,18 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
 
   // Choix automatique du modèle selon le mode (→ 3b, → coder 7b, → qwen3…).
   const role: ModelRole = mode === 'code' || mode === 'reverse' ? 'code' : (chatMode as ModelRole);
+  // Changement de mode par l'utilisateur : on garde le modèle actuel et on propose celui du nouveau mode.
+  const keepModel = useRef(false);
+  const [modelOffer, setModelOffer] = useState<{ mode: string; name: string } | null>(null);
+  function switchMode(m: ChatMode) {
+    if (m === chatMode) return;
+    const suggested = settings?.autoModel && models.length ? pickModel(m as ModelRole, settings, models, model) : model;
+    keepModel.current = true;
+    setModelOffer(suggested !== model ? { mode: MODES.find((x) => x.id === m)?.label || m, name: suggested } : null);
+    setChatMode(m);
+  }
   useEffect(() => {
+    if (keepModel.current) { keepModel.current = false; return; }
     if (!active || !settings?.autoModel || !models.length) return;
     setModel(pickModel(role, settings, models, model));
   }, [active, role, settings?.autoModel, JSON.stringify(settings?.modeModels), models.length]);
@@ -499,6 +510,13 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
               ))}
             </div>
           )}
+          {modelOffer && modelOffer.name !== model && (
+            <div className="row wrap small model-offer">
+              <span>Mode {modelOffer.mode} : garder <b className="mono">{model}</b> ou passer à <b className="mono">{modelOffer.name}</b> ?</span>
+              <button className="btn sm" onClick={() => setModelOffer(null)}>Garder {model}</button>
+              <button className="btn ghost sm" onClick={() => { setModel(modelOffer.name); setModelOffer(null); }}>Passer à {modelOffer.name}</button>
+            </div>
+          )}
           {attachments.length > 0 && (
             <div>{attachments.map((a, i) => <span key={i} className="attach-chip" title={a.image ? 'Image : un modèle de vision lira son texte avant la réponse' : a.path}>{a.image && <Icon name="image" size={13} />}{a.name}<button onClick={() => setAttachments(attachments.filter((_, k) => k !== i))}>✕</button></span>)}</div>
           )}
@@ -537,7 +555,7 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
             <button className={`btn ghost sm`} onClick={() => setPreview(!preview)} title="Aperçu Markdown">{preview ? <><Icon name="edit" size={15} /> Éditer</> : <><Icon name="eye" size={15} /> Aperçu</>}</button>
             {mode === 'chat' ? (
               <div className="seg" style={{ marginLeft: 4 }}>
-                {MODES.map((x) => <button key={x.id} className={chatMode === x.id ? 'on' : ''} title={x.title} onClick={() => setChatMode(x.id)}><Icon name={x.i} size={14} /> {x.label}</button>)}
+                {MODES.map((x) => <button key={x.id} className={chatMode === x.id ? 'on' : ''} title={x.title} onClick={() => switchMode(x.id)}><Icon name={x.i} size={14} /> {x.label}</button>)}
               </div>
             ) : mode === 'reverse' ? null : (
               <>
