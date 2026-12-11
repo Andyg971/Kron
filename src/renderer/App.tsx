@@ -253,6 +253,9 @@ function TopBar({ section }: { section: Section }) {
   const title = NAV.find((n) => n.id === section)?.label;
   const [theme, setTheme] = useState<Theme>(loadTheme);
   useEffect(() => { applyTheme(theme); }, [theme]);
+  const [refreshed, setRefreshed] = useState(false);
+  const installed = ollama.connected && models.some((m) => m.name === model);
+  const ready = installed && warm === 'ready';
   return (
     <header className="topbar">
       <h1>{title}</h1>
@@ -275,8 +278,9 @@ function TopBar({ section }: { section: Section }) {
             </option>
           ))}
         </select>
-        {ollama.connected && models.some((m) => m.name === model) && <span className={`tag ${warm === 'ready' ? 'ok' : 'warn'}`} title="Le modèle est préchargé en mémoire pour répondre plus vite">{warm === 'ready' ? 'prêt' : 'chargement…'}</span>}
-        <button className="btn ghost sm" title="Actualiser la liste des modèles" onClick={refreshModels} aria-label="Actualiser la liste des modèles"><Icon name="refresh" size={15} /></button>
+        {installed && <span className={`tag ${ready ? 'ok' : 'warn'}`} title="Le modèle est préchargé en mémoire pour répondre plus vite">{ready ? 'prêt' : 'chargement…'}</span>}
+        {/* Une fois actualisé et le modèle prêt, le bouton n'a plus d'utilité : il réapparaît si le modèle n'est plus prêt. */}
+        {!(refreshed && ready) && <button className="btn ghost sm" title="Actualiser la liste des modèles" onClick={() => { setRefreshed(true); refreshModels(); }} aria-label="Actualiser la liste des modèles"><Icon name="refresh" size={15} /></button>}
 </div>
     </header>
   );
