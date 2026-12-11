@@ -44,15 +44,15 @@ function buildStrings(a: GhidraAnalysis, max = 1200): string {
     + a.strings.slice(0, max).map((s) => `${s.addr}  ${s.text}`).join('\n');
 }
 
-export function ReversePage() {
+export function ReversePage({ active }: { active: boolean }) {
   const { models, toast, model, setModel, settings, saveSettings, go } = useStore();
   // Deux façons de travailler : analyser du pseudo-code collé, ou laisser l'agent inspecter les fichiers (Desktop Commander).
   const [tab, setTab] = useState<'analyse' | 'agent'>('analyse');
   const [agentConv, setAgentConv] = useState<string | null>(null);
   // Modèle partagé avec la barre du haut : un seul modèle chargé en RAM à la fois.
   useEffect(() => {
-    if (tab === 'analyse' && settings?.autoModel && models.length) setModel(pickModel('reverse', settings, models, model));
-  }, [tab, settings?.autoModel, settings?.modeModels?.reverse, models.length]);
+    if (active && tab === 'analyse' && settings?.autoModel && models.length) setModel(pickModel('reverse', settings, models, model));
+  }, [active, tab, settings?.autoModel, settings?.modeModels?.reverse, models.length]);
 
   const [task, setTask] = useState<ReJob['task']>('explain');
   const [language, setLanguage] = useState<ReJob['language']>('auto');
@@ -170,7 +170,7 @@ export function ReversePage() {
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
         <div className="row" style={{ padding: '14px 26px 0', flexShrink: 0 }}>{tabs}</div>
         <div style={{ flex: 1, minHeight: 0 }}>
-          <ChatPage active mode="reverse" conversationId={agentConv} onConversation={setAgentConv} pendingAttach={null} clearAttach={() => {}} />
+          <ChatPage active={active} mode="reverse" conversationId={agentConv} onConversation={setAgentConv} pendingAttach={null} clearAttach={() => {}} />
         </div>
       </div>
     );

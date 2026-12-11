@@ -58,6 +58,8 @@ const NAV: { id: Section; label: string; ico: string }[] = [
 
 export function App() {
   const [section, setSection] = useState<Section>('chat');
+  const [reverseOpened, setReverseOpened] = useState(false);
+  useEffect(() => { if (section === 'reverse') setReverseOpened(true); }, [section]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [models, setModels] = useState<OllamaModel[]>([]);
   const [ollama, setOllama] = useState<OllamaStatus>({ connected: false });
@@ -229,7 +231,8 @@ export function App() {
             <Suspense fallback={null}>
             {section === 'models' && <ModelsPage />}
             {section === 'design' && <DesignPage />}
-            {section === 'reverse' && <ReversePage />}
+            {/* Gardée montée une fois ouverte : la décompilation Ghidra survit aux changements de section */}
+            {reverseOpened && <div style={{ display: section === 'reverse' ? 'contents' : 'none' }}><ReversePage active={section === 'reverse'} /></div>}
             {section === 'explorer' && <ExplorerPage />}
             {section === 'mcp' && <McpPage />}
             {section === 'perf' && <PerformancePage />}
