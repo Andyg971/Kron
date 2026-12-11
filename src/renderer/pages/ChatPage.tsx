@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, type IconName } from '../components/Icon';
 import { kron, uid } from '../api';
 import { useStore } from '../App';
@@ -207,12 +207,32 @@ function IndexButton({ folder }: { folder: string }) {
   return <button className="btn ghost sm" onClick={build} title={title}><Icon name="search" size={15} /> {st?.indexed ? `Indexé (${st.files})` : 'Indexer'}</button>;
 }
 
-const SUGGEST_CHAT: { i?: IconName; t: string; p: string; m?: ChatMode }[] = [
+type Suggestion = { i?: IconName; t: string; p: string; m?: ChatMode };
+const SUGGEST_CHAT: Suggestion[] = [
   { i: 'bolt', t: 'Question rapide', p: 'Explique-moi la différence entre TCP et UDP en 5 points.', m: 'fast' },
+  { i: 'bolt', t: 'Expliquer simplement', p: 'Explique ce qu’est une API REST comme si j’avais 12 ans, avec un exemple concret.', m: 'fast' },
+  { i: 'bolt', t: 'Commande utile', p: 'Donne-moi la commande (PowerShell sous Windows, Terminal sous macOS) pour trouver les 10 plus gros fichiers d’un dossier, et explique-la.', m: 'fast' },
+  { i: 'bolt', t: 'Reformuler', p: 'Reformule cette phrase de façon plus professionnelle : « je peux pas venir demain, on décale ? »', m: 'fast' },
+  { i: 'bolt', t: 'Comparer', p: 'Compare Git merge et Git rebase : quand utiliser l’un ou l’autre ? Réponse en tableau.', m: 'fast' },
   { i: 'wrench', t: 'Explorer mon Bureau', p: 'Liste le contenu de mon Bureau et résume ce que tu y trouves.', m: 'chat' },
   { i: 'wrench', t: 'Écrire un rapport', p: 'Crée un fichier Markdown « notes-kronai.md » dans Documents avec un modèle de rapport technique.', m: 'chat' },
+  { i: 'wrench', t: 'Ranger mes téléchargements', p: 'Regarde mon dossier Téléchargements et propose un rangement par type de fichier, sans rien déplacer avant mon accord.', m: 'chat' },
+  { i: 'wrench', t: 'Gros fichiers', p: 'Trouve les 10 fichiers les plus volumineux de mon dossier Documents et indique leur taille.', m: 'chat' },
+  { i: 'wrench', t: 'État de la machine', p: 'Donne-moi l’espace disque libre, la mémoire utilisée et les 5 processus qui consomment le plus.', m: 'chat' },
   { i: 'bulb', t: 'Raisonner', p: 'Un train part à 14h12 à 87 km/h, un autre à 14h40 à 112 km/h sur la même voie. Quand le second rattrape-t-il le premier ?', m: 'reason' },
+  { i: 'bulb', t: 'Énigme logique', p: 'Trois boîtes sont mal étiquetées « pommes », « oranges » et « mélange ». En tirant un seul fruit d’une seule boîte, comment les réétiqueter correctement ?', m: 'reason' },
+  { i: 'bulb', t: 'Estimer', p: 'Estime combien de litres d’eau consomme une ville de 100 000 habitants par jour. Détaille ton raisonnement.', m: 'reason' },
+  { i: 'bulb', t: 'Calcul de prêt', p: 'Pour un prêt de 200 000 € sur 20 ans à 3,5 %, calcule la mensualité et le coût total des intérêts, étape par étape.', m: 'reason' },
+  { i: 'bulb', t: 'Décider', p: 'J’hésite entre un ordinateur portable léger et une tour plus puissante pour programmer. Pèse le pour et le contre selon mes usages probables.', m: 'reason' },
 ];
+
+/** 4 suggestions au hasard : une par mode (Rapide, Agent, Raisonnement), plus une quatrième parmi les autres. */
+function pickSuggestions(pool: Suggestion[]): Suggestion[] {
+  const shuffled = [...pool].sort(() => Math.random() - 0.5);
+  const picks = (['fast', 'chat', 'reason'] as ChatMode[]).map((m) => shuffled.find((s) => s.m === m)!);
+  const extra = shuffled.find((s) => !picks.includes(s));
+  return [...picks, ...(extra ? [extra] : [])].sort(() => Math.random() - 0.5);
+}
 
 const MODES: { id: ChatMode; i: IconName; label: string; title: string }[] = [
   { id: 'fast', i: 'bolt', label: 'Rapide', title: 'Réponse directe ; passe seul en Agent si la demande touche vos fichiers ou votre ordinateur' },
@@ -430,7 +450,8 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
   const streamingId = runId ? [...messages].reverse().find((m) => m.role === 'assistant')?.id : null;
   const caps = models.find((m) => m.name === model)?.capabilities || [];
   const dcOk = mcp.find((m) => m.id === 'desktop-commander')?.state === 'connected';
-  const suggestions = mode === 'code' ? SUGGEST_CODE : mode === 'reverse' ? SUGGEST_REVERSE : SUGGEST_CHAT;
+  const chatSuggestions = useMemo(() => pickSuggestions(SUGGEST_CHAT), [convId]);
+  const suggestions = mode === 'code' ? SUGGEST_CODE : mode === 'reverse' ? SUGGEST_REVERSE : chatSuggestions;
   const slashList = slashOff ? [] : slashSuggestions(input, skillList);
   const undoable = undoableRuns(messages);
 
