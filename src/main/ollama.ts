@@ -192,6 +192,7 @@ export async function* chat(opts: {
   if (!r.ok || !r.body) {
     const txt = await r.text().catch(() => '');
     if (isCloudModel(opts.model) && r.status === 401) throw new Error('Ce modèle tourne sur Ollama Cloud : connectez votre compte avec « ollama signin » dans un terminal, puis réessayez.');
+    if (isCloudModel(opts.model) && r.status === 402) throw new Error('Ollama Cloud demande des crédits ou un abonnement pour ce modèle : voir ollama.com/plans. Sinon, choisissez un modèle local en haut de la fenêtre.');
     throw new Error(`Ollama /api/chat → HTTP ${r.status} ${txt}`);
   }
   for await (const ev of ndjson(r.body)) {

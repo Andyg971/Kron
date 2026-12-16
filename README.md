@@ -323,7 +323,7 @@ Kron fonctionne en local avec Ollama, et c'est le réglage de départ. Dans la s
 
 Ce que cela implique, dit clairement : **tout ce que vous envoyez à un service en ligne quitte votre ordinateur** et suit les conditions de ce service. Kron le signale dans l'interface dès que le moteur choisi n'est pas local. Tant qu'aucune clé n'est enregistrée et qu'aucun modèle Ollama Cloud n'est ajouté, rien ne sort de la machine.
 
-**Ollama Cloud** : dans **Modèles**, vous pouvez ajouter `deepseek-v4.1-flash:1214-cloud` (DeepSeek V4.1 Flash). Il tourne sur les serveurs d'Ollama : rien à télécharger, mais il faut un compte (`ollama signin`) et vos messages sont envoyés en ligne. Kron demande confirmation avant l'ajout, et ne choisit pas un modèle en ligne de lui-même tant qu'un modèle local est installé.
+**Ollama Cloud** : dans **Modèles**, vous pouvez ajouter `deepseek-v4.1-flash:1214-cloud` (DeepSeek V4.1 Flash). Il tourne sur les serveurs d'Ollama : rien à télécharger, mais il faut un compte (`ollama signin`), parfois des crédits ou un abonnement ([tarifs](https://ollama.com/plans)), et vos messages sont envoyés en ligne. Kron demande confirmation avant l'ajout, et ne choisit pas un modèle en ligne de lui-même tant qu'un modèle local est installé.
 
 Les clés sont chiffrées par votre système (Trousseau sur macOS, DPAPI sur Windows), restent dans le processus principal, ne sont jamais transmises à l'interface ni à un modèle, et seules les adresses HTTPS sont acceptées. Si votre système ne propose pas de chiffrement, Kron vous le dit au lieu de le taire.
 

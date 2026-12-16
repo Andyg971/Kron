@@ -56,7 +56,7 @@ export function ModelsPage() {
     const n = m.trim();
     if (!n) return;
     if (!/^[\w.\-/:]+$/.test(n)) return toast('Nom de modèle invalide (ex. llama3.2:3b)', true);
-    if (isCloudModel(n) && !confirm(`${n} tourne sur Ollama Cloud, pas sur cet ordinateur.\n\nVos messages, et les fichiers que l’IA lit, seront envoyés à Ollama. Il faut un compte Ollama connecté (« ollama signin ») et l’usage peut être limité ou payant.\n\nAjouter ce modèle ?`)) return;
+    if (isCloudModel(n) && !confirm(`${n} tourne sur Ollama Cloud, pas sur cet ordinateur.\n\nVos messages, et les fichiers que l’IA lit, seront envoyés à Ollama. Il faut un compte Ollama connecté (« ollama signin ») et des crédits ou un abonnement Ollama peuvent être exigés (ollama.com/plans).\n\nAjouter ce modèle ?`)) return;
     setPulls((x) => ({ ...x, [n]: { model: n, status: 'démarrage…' } }));
     await kron.ollama.pull(n);
     setName('');
@@ -184,7 +184,7 @@ export function ModelsPage() {
             <div key={c.name} className="row" style={{ padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
               <div style={{ flex: 1 }}>
                 <div className="mono">{c.name}</div>
-                <div className="small muted">{c.role} · compte Ollama requis · <b>sort de l’ordinateur</b></div>
+                <div className="small muted">{c.role} · compte Ollama requis, crédits ou abonnement possibles · <b>sort de l’ordinateur</b></div>
               </div>
               {installed.has(c.name) ? <span className="tag ok">ajouté</span> : pulls[c.name] ? null : <button className="btn sm" disabled={!ollama.connected} onClick={() => pull(c.name)}>Ajouter</button>}
             </div>
