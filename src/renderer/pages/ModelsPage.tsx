@@ -131,7 +131,7 @@ export function ModelsPage() {
             {ramGo} Go de mémoire{vram ? ` + ${Math.round(vram / 1e9)} Go de mémoire vidéo` : ''}, dont environ {fmtBytes(advice.usable)} utilisables par un modèle (le reste est laissé au système). {advice.gpuNote}
           </p>
           <div className="row wrap" style={{ marginBottom: 10 }}>
-            <span>Contexte conseillé{model ? <> pour <span className="mono">{model}</span></> : ''} : <b>{advice.numCtx.toLocaleString('fr-FR')} tokens</b></span>
+            <span>Contexte conseillé{isCloudModel(model) ? ' pour les modèles locaux' : model ? <> pour <span className="mono">{model}</span></> : ''} : <b>{advice.numCtx.toLocaleString('fr-FR')} tokens</b></span>
             {settings && settings.numCtx !== advice.numCtx
               ? <button className="btn sm" onClick={async () => { await saveSettings({ numCtx: advice.numCtx }); toast(`Contexte réglé sur ${advice.numCtx} tokens.`); }} title={`Actuellement ${settings.numCtx}. Un contexte plus grand permet des conversations et fichiers plus longs, mais prend plus de mémoire.`}>Appliquer (actuellement {settings.numCtx})</button>
               : <span className="tag ok">déjà appliqué</span>}
