@@ -29,7 +29,7 @@ Kron est une application de bureau qui fait le lien entre :
 - **[Ghidra](https://ghidra-sre.org)** (facultatif) : décompile vos binaires, directement depuis l'application ;
 - **une couche de sécurité** : dossiers autorisés, confirmation avant chaque action sensible, journal et annulation.
 
-Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, sans compte, sans télémétrie**.
+Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, sans compte, sans télémétrie** (sauf si vous ajoutez vous-même un modèle ou un service en ligne).
 
 ## Fonctionnalités
 
@@ -321,7 +321,9 @@ Vous pouvez toujours coller du pseudo-code venu d'ailleurs (IDA, Hopper, Binary 
 
 Kron fonctionne en local avec Ollama, et c'est le réglage de départ. Dans la section **Connecteurs IA** (dans le menu de gauche, juste au-dessus de *Paramètres*), vous pouvez ajouter une clé pour Anthropic, OpenAI, Mistral, Groq, OpenRouter, DeepSeek ou n'importe quel service compatible OpenAI. C'est surtout utile pour le Design : un modèle local de 7 à 9 milliards de paramètres produit un résultat correct mais simple, là où un gros modèle en ligne fait nettement mieux.
 
-Ce que cela implique, dit clairement : **tout ce que vous envoyez à un service en ligne quitte votre ordinateur** et suit les conditions de ce service. Kron le signale dans l'interface dès que le moteur choisi n'est pas local. Tant qu'aucune clé n'est enregistrée, rien ne sort de la machine.
+Ce que cela implique, dit clairement : **tout ce que vous envoyez à un service en ligne quitte votre ordinateur** et suit les conditions de ce service. Kron le signale dans l'interface dès que le moteur choisi n'est pas local. Tant qu'aucune clé n'est enregistrée et qu'aucun modèle Ollama Cloud n'est ajouté, rien ne sort de la machine.
+
+**Ollama Cloud** : dans **Modèles**, vous pouvez ajouter `deepseek-v4.1-flash:1214-cloud` (DeepSeek V4.1 Flash). Il tourne sur les serveurs d'Ollama : rien à télécharger, mais il faut un compte (`ollama signin`) et vos messages sont envoyés en ligne. Kron demande confirmation avant l'ajout, et ne choisit pas un modèle en ligne de lui-même tant qu'un modèle local est installé.
 
 Les clés sont chiffrées par votre système (Trousseau sur macOS, DPAPI sur Windows), restent dans le processus principal, ne sont jamais transmises à l'interface ni à un modèle, et seules les adresses HTTPS sont acceptées. Si votre système ne propose pas de chiffrement, Kron vous le dit au lieu de le taire.
 
@@ -334,7 +336,7 @@ Les clés sont chiffrées par votre système (Trousseau sur macOS, DPAPI sur Win
 - **Annulation** : chaque fichier modifié est sauvegardé avant l'écriture ; créations et déplacements sont annulables.
 - **Journal** de toutes les actions : `%APPDATA%\KronAi\logs\journal.jsonl`.
 - **Anti-injection** : le contenu des fichiers est traité comme des données, pas comme des ordres. Une commande composée (`; | & >`) n'est jamais auto-approuvée.
-- **Rien ne sort de votre PC** : Ollama est forcé sur `localhost`, la lecture d'URL est bloquée, les serveurs MCP communiquent par stdio (aucun port ouvert) et la télémétrie de Desktop Commander est désactivée.
+- **Rien ne sort de votre PC** tant que vous n'utilisez ni connecteur en ligne ni modèle Ollama Cloud : Ollama est forcé sur `localhost`, la lecture d'URL est bloquée, les serveurs MCP communiquent par stdio (aucun port ouvert) et la télémétrie de Desktop Commander est désactivée.
 - **Aperçus de design isolés** : cadre bac à sable, sans script ni accès à l'application, et tout ce qui appellerait le réseau est retiré du code produit avant affichage.
 - **Clés d'API chiffrées** : les clés des services en ligne sont chiffrées par le système (`safeStorage`) et ne sont jamais transmises à l'interface ni au modèle.
 - **Vos configurations existantes ne sont pas touchées** : Kron n'écrit ni dans la config d'Ollama ni dans celle de Claude Code.

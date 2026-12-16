@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { kron } from '../api';
 import { useStore } from '../App';
+import { firstChatModel } from '../modelPick';
+import { isCloudModel } from '../../shared/cloud';
 import type { EngineChoice, ProviderInfo } from '../../shared/types';
 
 /**
@@ -19,7 +21,7 @@ export function EngineSelect({ value, onChange }: { value: EngineChoice; onChang
 
   const pick = (providerId: string) => {
     const p = provs.find((x) => x.id === providerId);
-    const first = p?.local ? (models[0]?.name || '') : (p?.defaultModel || p?.models?.[0] || '');
+    const first = p?.local ? (firstChatModel(models)?.name || '') : (p?.defaultModel || p?.models?.[0] || '');
     onChange({ providerId, model: first });
   };
 
@@ -38,7 +40,7 @@ export function EngineSelect({ value, onChange }: { value: EngineChoice; onChang
       ) : (
         <input className="input mono" style={{ maxWidth: 260 }} placeholder="nom du modèle" value={value.model} onChange={(e) => onChange({ ...value, model: e.target.value })} />
       )}
-      {!local && <span className="tag warn" title="La demande et le résultat passent par le service en ligne choisi.">sort de l’ordinateur</span>}
+      {(!local || isCloudModel(value.model)) && <span className="tag warn" title="La demande et le résultat passent par le service en ligne choisi.">sort de l’ordinateur</span>}
     </div>
   );
 }

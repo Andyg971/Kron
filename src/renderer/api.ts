@@ -21,6 +21,9 @@ export function uid() {
 
 /** Nom court affiché : « hf.co/x/Qwen3.5-9B-…-GGUF:Q4 » → « Qwen 3.5 9B ». */
 export function modelLabel(name: string) {
+  // « deepseek-v4.1-flash:1214-cloud » → « DeepSeek V4.1 Flash 1214 ».
+  const ds = /^deepseek-v([\d.]+)-flash:(?:(\d+)-)?cloud$/i.exec(name);
+  if (ds) return `DeepSeek V${ds[1]} Flash${ds[2] ? ` ${ds[2]}` : ''}`;
   const m = /^hf\.co\/[^/]+\/qwen(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)b/i.exec(name);
   if (m) return `Qwen ${m[1]} ${m[2]}B`;
   // Autres dépôts : « hf.co/x/Bonsai-27B-gguf:Q1_0 » → « Bonsai 27B ».
@@ -32,6 +35,7 @@ export function modelLabel(name: string) {
 export function modelRole(name: string) {
   if (/coder/i.test(name) && /qwen/i.test(name)) return 'Programmation';
   if (/deepseek-coder/i.test(name)) return 'Reverse engineering';
+  if (/^deepseek-v4/i.test(name)) return 'Code et agent, lit les images';
   if (/qwen3/i.test(name)) return 'Raisonnement & calcul';
   if (/qwen4/i.test(name)) return 'Polyvalent (raisonnement, code, images)';
   if (/^qwen2\.5:(0\.5|1\.5|3)b/i.test(name)) return 'Rapide';

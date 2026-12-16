@@ -1,6 +1,7 @@
 // Client de l'API locale d'Ollama (https://github.com/ollama/ollama/blob/main/docs/api.md)
 import { execFile } from 'node:child_process';
 import { loadSettings } from './store';
+import { isCloudModel } from '../shared/cloud';
 import type { OllamaModel, OllamaRunning, OllamaStatus, PullProgress } from '../shared/types';
 
 const base = () => loadSettings().ollamaUrl;
@@ -119,7 +120,8 @@ export async function unload(model: string) {
 /** Précharge un modèle en mémoire (requête vide) pour que la première question n'attende pas le chargement. */
 const preloading = new Set<string>();
 export async function preload(model: string) {
-  if (preloading.has(model)) return;
+  // Un modèle en ligne n'occupe pas la mémoire : rien à précharger.
+  if (isCloudModel(model) || preloading.has(model)) return;
   preloading.add(model);
   try {
     await j('/api/generate', { method: 'POST', body: JSON.stringify({ model, keep_alive: loadSettings().keepAlive }) }, 180000);
@@ -189,6 +191,7 @@ export async function* chat(opts: {
   const r = await fetch(base() + '/api/chat', { method: 'POST', body: JSON.stringify(body), signal: opts.signal, headers: { 'Content-Type': 'application/json' } });
   if (!r.ok || !r.body) {
     const txt = await r.text().catch(() => '');
+    if (isCloudModel(opts.model) && r.status === 401) throw new Error('Ce modèle tourne sur Ollama Cloud : connectez votre compte avec « ollama signin » dans un terminal, puis réessayez.');
     throw new Error(`Ollama /api/chat → HTTP ${r.status} ${txt}`);
   }
   for await (const ev of ndjson(r.body)) {

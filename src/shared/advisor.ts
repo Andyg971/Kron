@@ -1,6 +1,8 @@
 // Conseiller de modèle : à partir de la mémoire de l'ordinateur, estime quels modèles tiennent sans ralentir
 // et quelle taille de contexte choisir. Estimations prudentes, pas des mesures.
 
+import { isCloudModel } from './cloud';
+
 const GB = 1e9;
 /** mémoire laissée au système et aux autres applications */
 const SYSTEM_RESERVE = (total: number) => Math.max(3 * GB, total * 0.2);
@@ -97,7 +99,9 @@ export function gpuNote(gpus: string[], platform: string): string {
 
 export function advise(totalBytes: number, installed: ModelLike[], active: string, gpus: string[], platform: string, numCtx: number, vramBytes = 0): Advice {
   const usable = usableMemory(totalBytes, vramBytes);
-  const inst = installed.map((m) => {
+  // Les modèles en ligne ne prennent pas de mémoire ici : ni verdict, ni contexte déduit de leur taille.
+  const local = installed.filter((m) => !isCloudModel(m.name));
+  const inst = local.map((m) => {
     const need = memoryNeed(m.size, paramsOf(m), numCtx);
     return { name: m.name, need, verdict: verdict(need, usable) };
   });
@@ -112,7 +116,7 @@ export function advise(totalBytes: number, installed: ModelLike[], active: strin
     const pick = ok.length ? ok : tight;
     return pick.length ? [pick[pick.length - 1]] : [];
   });
-  const act = installed.find((m) => m.name === active);
+  const act = local.find((m) => m.name === active);
   const ctx = act ? bestContext(act.size, paramsOf(act), totalBytes, vramBytes)
     : totalBytes <= 8 * GB ? 4096 : totalBytes <= 16 * GB ? 8192 : totalBytes <= 32 * GB ? 16384 : 32768;
   return { usable, installed: inst, suggested, numCtx: ctx, gpuNote: gpuNote(gpus, platform) };

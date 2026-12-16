@@ -12,6 +12,7 @@ import * as setup from './setup';
 import * as ghSetup from './ghidra-setup';
 import * as update from './update';
 import * as providers from './providers';
+import { isCloudModel } from '../shared/cloud';
 import * as design from './design';
 import * as sys from './system';
 import * as fsx from './fsx';
@@ -164,7 +165,9 @@ function showConversation(id: string) {
 async function execTask(t: ScheduledTask): Promise<{ conversationId?: string; error?: string }> {
   const s = loadSettings();
   const names = (await ollama.listModels().catch(() => [])).map((m) => m.name);
-  const model = [s.modeModels[t.mode], s.defaultModel, names[0]].find((m) => m && names.includes(m));
+  // Repli : un modèle local, jamais un modèle en ligne que l'utilisateur n'a pas choisi.
+  const fallback = names.find((n) => !isCloudModel(n));
+  const model = [s.modeModels[t.mode], s.defaultModel, fallback].find((m) => m && names.includes(m));
   if (!model) return { error: 'Ollama est hors ligne ou aucun modèle n’est installé.' };
   let conv: Conversation | undefined;
   await agent.run({ runId: uid('task_'), text: t.prompt, model, mode: t.mode }, (ev) => {

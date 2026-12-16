@@ -3,6 +3,7 @@ import { kron, fmtBytes, fmtDate, modelRole } from '../api';
 import { useStore } from '../App';
 import type { PullProgress, SystemStats } from '../../shared/types';
 import { advise, type Verdict } from '../../shared/advisor';
+import { isCloudModel } from '../../shared/cloud';
 import { ModelCompare } from '../components/ModelCompare';
 
 const VERDICT: Record<Verdict, { label: string; cls: string; title: string }> = {
@@ -23,6 +24,11 @@ const RECOMMENDED = [
   { name: 'hf.co/prism-ml/Bonsai-27B-gguf:Q1_0', role: 'Raisonnement : un 27B compressé en 1 bit', size: '≈ 3,8 Go', needGo: 8 },
   { name: 'devstral:24b', role: 'Design et code, le plus capable en local', size: '≈ 14 Go', needGo: 24 },
   { name: 'hf.co/bartowski/Qwen4-35B-A3B-GGUF:IQ3_XXS', role: 'Qwen4 polyvalent (MoE, 3B actifs) : la mémoire vidéo compte', size: '≈ 28,8 Go', needGo: 32 },
+];
+
+/** Modèles exécutés par Ollama Cloud : aucun téléchargement, mais un compte Ollama et l'envoi des messages en ligne. */
+const CLOUD = [
+  { name: 'deepseek-v4.1-flash:1214-cloud', role: 'Code et agent (DeepSeek V4.1 Flash), lit les images, contexte 1M' },
 ];
 
 export function ModelsPage() {
@@ -50,6 +56,7 @@ export function ModelsPage() {
     const n = m.trim();
     if (!n) return;
     if (!/^[\w.\-/:]+$/.test(n)) return toast('Nom de modèle invalide (ex. llama3.2:3b)', true);
+    if (isCloudModel(n) && !confirm(`${n} tourne sur Ollama Cloud, pas sur cet ordinateur.\n\nVos messages, et les fichiers que l’IA lit, seront envoyés à Ollama. Il faut un compte Ollama connecté (« ollama signin ») et l’usage peut être limité ou payant.\n\nAjouter ce modèle ?`)) return;
     setPulls((x) => ({ ...x, [n]: { model: n, status: 'démarrage…' } }));
     await kron.ollama.pull(n);
     setName('');
@@ -98,15 +105,15 @@ export function ModelsPage() {
                 <tr key={m.name}>
                   <td className="mono">{m.name} {m.name === model && <span className="tag info">actif</span>}</td>
                   <td>{modelRole(m.name) || <span className="muted">—</span>}</td>
-                  <td>{fmtBytes(m.size)}</td>
+                  <td>{isCloudModel(m.name) ? <span className="muted">—</span> : fmtBytes(m.size)}</td>
                   <td className="small muted">{[m.parameterSize, m.quantization, m.family].filter(Boolean).join(' · ')}<br />modifié {fmtDate(m.modifiedAt)}</td>
-                  <td>{m.loaded ? <span className="tag ok">chargé</span> : <span className="tag">installé · non chargé</span>}
+                  <td>{isCloudModel(m.name) ? <span className="tag warn" title="Exécuté par Ollama Cloud : les messages sortent de l’ordinateur">en ligne</span> : m.loaded ? <span className="tag ok">chargé</span> : <span className="tag">installé · non chargé</span>}
                     {verdictOf(m.name) && <span className={`tag ${VERDICT[verdictOf(m.name)!].cls}`} style={{ marginLeft: 4 }} title={VERDICT[verdictOf(m.name)!].title}>{VERDICT[verdictOf(m.name)!].label}</span>}</td>
                   <td>{m.capabilities?.includes('tools') ? <span className="tag ok" title="Tool calling natif d’Ollama">natif</span> : <span className="tag warn" title="Kron utilise un protocole texte de secours">texte</span>}{m.capabilities?.includes('thinking') && <span className="tag info" style={{ marginLeft: 4 }}>réflexion</span>}</td>
                   <td>
                     <div className="row" style={{ justifyContent: 'flex-end' }}>
                       {m.name !== model && <button className="btn sm" onClick={() => setModel(m.name)}>Utiliser</button>}
-                      {m.loaded && <button className="btn sm ghost" onClick={async () => { await kron.ollama.unload(m.name); refreshModels(); }} title="Libérer la mémoire">Décharger</button>}
+                      {m.loaded && !isCloudModel(m.name) && <button className="btn sm ghost" onClick={async () => { await kron.ollama.unload(m.name); refreshModels(); }} title="Libérer la mémoire">Décharger</button>}
                       <button className="btn sm danger" disabled={busy} onClick={() => del(m.name)}>Supprimer</button>
                     </div>
                   </td>
@@ -170,6 +177,16 @@ export function ModelsPage() {
                   }}
                 >Télécharger</button>
               )}
+            </div>
+          ))}
+          <h4 style={{ margin: '16px 0 4px' }}>En ligne (Ollama Cloud)</h4>
+          {CLOUD.map((c) => (
+            <div key={c.name} className="row" style={{ padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
+              <div style={{ flex: 1 }}>
+                <div className="mono">{c.name}</div>
+                <div className="small muted">{c.role} · compte Ollama requis · <b>sort de l’ordinateur</b></div>
+              </div>
+              {installed.has(c.name) ? <span className="tag ok">ajouté</span> : pulls[c.name] ? null : <button className="btn sm" disabled={!ollama.connected} onClick={() => pull(c.name)}>Ajouter</button>}
             </div>
           ))}
           <p className="small muted" style={{ marginBottom: 0 }}>

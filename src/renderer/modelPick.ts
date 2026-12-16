@@ -1,8 +1,15 @@
 import type { ModelRole, OllamaModel, Settings } from '../shared/types';
+import { isCloudModel } from '../shared/cloud';
 
 /** Un modèle d'embedding (ex. nomic-embed-text) ne sait pas discuter : il n'a pas sa place dans le choix du modèle du chat. */
 export function isChatModel(m: { capabilities?: string[] }) {
   return !(m.capabilities?.includes('embedding') && !m.capabilities.includes('completion'));
+}
+
+/** Premier modèle de discussion, en préférant un modèle local. */
+export function firstChatModel(models: OllamaModel[]): OllamaModel | undefined {
+  const chat = models.filter(isChatModel);
+  return chat.find((m) => !isCloudModel(m.name)) ?? chat[0];
 }
 
 /** Modèles de secours par rôle, si le modèle configuré n'est pas installé. */
@@ -19,12 +26,14 @@ export function pickModel(role: ModelRole, settings: Settings | null, models: Ol
   if (!models.length) return current;
   const wanted = settings?.modeModels?.[role];
   if (wanted && models.some((m) => m.name === wanted)) return wanted;
+  // Le repli reste local : un modèle en ligne n'est utilisé que si l'utilisateur l'a choisi.
+  const local = models.filter((m) => !isCloudModel(m.name));
   for (const re of FALLBACK[role]) {
-    const m = models.find((x) => re.test(x.name) && (role === 'chat' || role === 'code' ? x.capabilities?.includes('tools') ?? true : true));
+    const m = local.find((x) => re.test(x.name) && (role === 'chat' || role === 'code' ? x.capabilities?.includes('tools') ?? true : true));
     if (m) return m.name;
   }
   const chat = models.filter(isChatModel);
-  return chat.some((m) => m.name === current) || !chat.length ? current : chat[0].name;
+  return chat.some((m) => m.name === current) || !chat.length ? current : firstChatModel(chat)!.name;
 }
 
 export const ROLE_LABEL: Record<ModelRole, string> = {

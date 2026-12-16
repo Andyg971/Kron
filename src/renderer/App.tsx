@@ -1,7 +1,8 @@
 import React, { Suspense, lazy, createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Icon, type IconName } from './components/Icon';
 import { kron, modelLabel, modelRole } from './api';
-import { isChatModel } from './modelPick';
+import { firstChatModel, isChatModel } from './modelPick';
+import { isCloudModel } from '../shared/cloud';
 import { applyTheme, loadTheme, type Theme } from './theme';
 import type { ConversationHit, ConversationSummary, McpServerStatus, ModelRole, OllamaModel, OllamaStatus, Settings } from '../shared/types';
 import { cleanError } from './errors';
@@ -111,7 +112,7 @@ export function App() {
   // Ne jamais supposer qu'un modèle est installé : si le modèle choisi n'existe pas, on prend le premier disponible.
   useEffect(() => {
     const chat = models.filter(isChatModel);
-    if (chat.length && !chat.some((m) => m.name === model)) setModelState(chat[0].name);
+    if (chat.length && !chat.some((m) => m.name === model)) setModelState(firstChatModel(chat)!.name);
   }, [models]);
 
   // Préchargement du modèle sélectionné : la première question n'attend plus le chargement (~5 Go).
@@ -281,11 +282,12 @@ function TopBar({ section }: { section: Section }) {
           {!models.length && <option>{ollama.connected ? 'Aucun modèle installé' : 'Ollama hors ligne'}</option>}
           {models.filter(isChatModel).map((m) => (
             <option key={m.name} value={m.name}>
-              {m.loaded ? '● ' : '○ '}{modelLabel(m.name)}{modelRole(m.name) ? ` — ${modelRole(m.name)}` : ''}{m.capabilities?.includes('tools') ? '' : ' (outils : mode texte)'}
+              {isCloudModel(m.name) ? '☁ ' : m.loaded ? '● ' : '○ '}{modelLabel(m.name)}{modelRole(m.name) ? ` — ${modelRole(m.name)}` : ''}{m.capabilities?.includes('tools') ? '' : ' (outils : mode texte)'}
             </option>
           ))}
         </select>
-        {installed && <span className={`tag ${ready ? 'ok' : 'warn'}`} title="Le modèle est préchargé en mémoire pour répondre plus vite">{ready ? 'prêt' : 'chargement…'}</span>}
+        {installed && isCloudModel(model) && <span className="tag warn" title="Ce modèle tourne sur Ollama Cloud : vos messages et les fichiers lus lui sont envoyés.">sort de l’ordinateur</span>}
+        {installed && !isCloudModel(model) && <span className={`tag ${ready ? 'ok' : 'warn'}`} title="Le modèle est préchargé en mémoire pour répondre plus vite">{ready ? 'prêt' : 'chargement…'}</span>}
         {/* Une fois actualisé et le modèle prêt, le bouton n'a plus d'utilité : il réapparaît si le modèle n'est plus prêt. */}
         {!(refreshed && ready) && <button className="btn ghost sm" title="Actualiser la liste des modèles" onClick={() => { setRefreshed(true); refreshModels(); }} aria-label="Actualiser la liste des modèles"><Icon name="refresh" size={15} /></button>}
 </div>
