@@ -838,6 +838,24 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(evaluate('ghidra_decompile', { path: bin }, loadSettings()).needsConfirm === false, 'analyse Ghidra = lecture seule, sans confirmation');
   ok(evaluate('ghidra_decompile', { path: path.join(OUTSIDE, 'x.exe') }, loadSettings()).allowed === false, 'binaire hors dossiers autorisés refusé');
 
+  {
+    console.log('\n[Contexte : ce qui est envoyé au modèle tient dans le budget]');
+    const length = (list: any[]) => list.reduce((n, m) => n + m.content.length + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0), 0);
+    const sys = { role: 'system' as const, content: 'consigne' };
+    const old = [1, 2, 3].flatMap((i) => [{ role: 'user' as const, content: `question ${i} ` + 'a'.repeat(3000) }, { role: 'assistant' as const, content: 'b'.repeat(3000) }]);
+    const last = { role: 'user' as const, content: 'dernière question' };
+    const same = agent.fitContext([sys, last], 8000);
+    ok(!same.dropped && !same.clipped && same.messages[1].content === last.content, 'conversation courte : envoyée telle quelle');
+    const cut = agent.fitContext([sys, ...old, last], 8000);
+    ok(cut.dropped === 2 && length(cut.messages) <= 8000 && cut.messages[1].content.startsWith('question 3') && cut.messages.at(-1)!.content === last.content, 'les plus anciens échanges sont retirés en entier');
+    ok(/removed to fit/.test(cut.messages[0].content) && sys.content === 'consigne', 'le modèle est prévenu, l’historique d’origine est intact');
+    const call = { role: 'assistant' as const, content: '', tool_calls: [{ function: { name: 'write_file', arguments: { path: '/p', content: 'c'.repeat(20000) } } }] };
+    const big = agent.fitContext([sys, { role: 'user', content: 'DEBUT ' + 'd'.repeat(20000) + ' FIN' }, call, { role: 'tool', content: 'e'.repeat(12000) }], 8000);
+    ok(big.clipped && length(big.messages) <= 8000 && /^DEBUT/.test(big.messages[1].content) && / FIN$/.test(big.messages[1].content), 'tour en cours trop gros : raccourci, début et fin gardés');
+    ok(big.messages[2].tool_calls![0].function.arguments.path === '/p' && call.tool_calls[0].function.arguments.content.length === 20000, 'les arguments d’outil sont raccourcis sur une copie');
+    ok(agent.contextBudget(8192, [{ description: 'x'.repeat(3000) }]) < agent.contextBudget(8192) - 3000, 'la description des outils compte dans le budget');
+  }
+
   const parsed = ghidra.parseOutput(bin, EXPORT, 1000);
   ok(parsed.functions.length === 3 && parsed.decompiled.length === 2 && parsed.strings.length === 2, 'lecture de l’export Ghidra (fonctions, chaînes, pseudo-code)');
   ok(parsed.strings[1].text === 'ligne1\nligne2', 'retours à la ligne des chaînes rétablis');

@@ -113,6 +113,7 @@ function MessageView({ m, streaming, onJump }: { m: ChatMessage; streaming: bool
         {m.content && <Markdown text={m.content || ''} streaming={streaming && !m.toolCalls?.some((c) => c.status === 'running')} />}
         {m.toolCalls?.map((c) => <ToolCard key={c.id} c={c} />)}
         {m.error && <div className="err-box">{m.error}</div>}
+        {m.contextNote && <div className="stats">⚠️ {m.contextNote} Vous pouvez agrandir le contexte dans Paramètres.</div>}
         {m.stats?.tokensPerSec && <div className="stats">{m.stats.evalCount} tokens · {m.stats.tokensPerSec} tok/s</div>}
       </div>
     </div>

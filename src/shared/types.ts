@@ -181,6 +181,8 @@ export interface ChatMessage {
   stats?: { evalCount?: number; evalDurationMs?: number; tokensPerSec?: number };
   aborted?: boolean;
   error?: string;
+  /** ce qui n'a pas pu être envoyé au modèle, faute de place dans le contexte */
+  contextNote?: string;
 }
 
 export interface Conversation {
