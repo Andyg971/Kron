@@ -328,7 +328,7 @@ Les clés sont chiffrées par votre système (Trousseau sur macOS, DPAPI sur Win
 ## Sécurité
 
 - **Confirmations.** Suppressions, déplacements et commandes vous sont toujours soumis ; les écritures sont sauvegardées et annulables.
-- **Dossiers autorisés** : tout chemin extérieur est bloqué, liens symboliques compris.
+- **Dossiers autorisés** : pour les outils de fichiers, tout chemin extérieur est bloqué, liens symboliques compris. Une commande auto-approuvée qui sort de ces dossiers, ou dont les arguments sont ambigus (variables, jokers, parenthèses, `--output`…), redemande confirmation. Une commande que vous confirmez n’est pas limitée aux dossiers autorisés.
 - **Confirmation avec aperçu** (diff, commande, fichiers concernés) pour les écritures, suppressions, déplacements, commandes et arrêts de processus. Les commandes **admin** et **irréversibles** sont signalées en rouge.
 - **Suppression = Corbeille Windows**, jamais définitive.
 - **Annulation** : chaque fichier modifié est sauvegardé avant l'écriture ; créations et déplacements sont annulables.

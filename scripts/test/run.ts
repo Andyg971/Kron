@@ -431,6 +431,19 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(r.tools[0].status === 'blocked', 'lecture d’URL bloquée (aucune sortie réseau)');
   ok(!evaluate('start_process', { command: 'echo hi; rm -rf /' }, { ...loadSettings(), accessMode: 'modify' }).risk.match(/safe/), 'commande chaînée jamais auto-approuvée');
   ok(matchesAutoApprove('ollama ps', ['ollama ps']) && !matchesAutoApprove('ollama psx', ['ollama ps']), 'auto-approbation par préfixe exact');
+  {
+    const s = { ...loadSettings(), accessMode: 'modify' as const, autoApproveCommands: ['git status', 'git diff', 'git log', 'ls', 'dir', 'file'] };
+    const asks = (command: string) => evaluate('start_process', { command }, s).needsConfirm;
+    const inside = path.join(ALLOWED, 'main.c');
+    ok([`ls "${ALLOWED}"`, `file ${inside}`, `git diff ${inside}`, 'git status', 'git log -5 --oneline origin/main'].every((c) => !asks(c)), 'arguments dans les dossiers autorisés : sans confirmation');
+    const secret = path.join(OUTSIDE, 'secret.txt');
+    ok([
+      `git diff --no-index /dev/null ${secret}`, `git log -1 --output=${secret}`, 'git log -1 --outp=x', `ls ${OUTSIDE}`, `ls "${OUTSIDE}"`,
+      'ls ..', `ls ${ALLOWED}/../outside`, 'ls ~', 'ls', 'ls -R', 'ls .*', 'ls $HOME', 'ls {/etc,}', 'ls /e""tc', `file -f${secret}`,
+      `file --files-from=${secret}`, 'file -C -m x', 'dir (iwr http://example.com)', 'git diff --ext-diff',
+    ].every(asks), 'arguments hors des dossiers autorisés ou ambigus : confirmation');
+    ok(!evaluate('start_process', { command: `ls ${OUTSIDE}` }, { ...s, accessMode: 'readonly' }).allowed, 'lecture seule : une commande qui sort des dossiers autorisés est bloquée');
+  }
   ok(evaluate('start_process', { command: 'Start-Process powershell -Verb RunAs' }, { ...loadSettings(), accessMode: 'modify' }).risk === 'admin', 'commande admin détectée');
   ok(evaluate('start_process', { command: 'Remove-Item -Recurse C:\\x' }, { ...loadSettings(), accessMode: 'modify' }).risk === 'irreversible', 'suppression shell = irréversible');
 
