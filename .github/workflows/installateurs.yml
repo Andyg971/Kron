@@ -1,7 +1,13 @@
-# Construit les installateurs sans rien publier : les fichiers sont à télécharger en bas de la page du lancement.
+# Construit les installateurs : les fichiers sont à télécharger en bas de la page du lancement.
+# Rien n'est publié sauf si la case « publier » est cochée.
 name: Installateurs
 on:
   workflow_dispatch:
+    inputs:
+      publier:
+        description: Publier la Release (visible par tous les utilisateurs)
+        type: boolean
+        default: false
 
 jobs:
   windows:
@@ -37,3 +43,23 @@ jobs:
           name: Kron-macOS
           path: release/*.dmg
           if-no-files-found: error
+
+  release:
+    if: ${{ inputs.publier }}
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: fichiers
+          merge-multiple: true
+      # Échoue si la version existe déjà : une Release publiée n'est jamais écrasée.
+      - run: |
+          version=$(node -p "require('./package.json').version")
+          gh release create "v$version" fichiers/Installer-Kron.exe "fichiers/Kron-$version-arm64.dmg" \
+            --target "$GITHUB_SHA" --title "Kron $version" --generate-notes --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
