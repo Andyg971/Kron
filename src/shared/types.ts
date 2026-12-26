@@ -183,6 +183,8 @@ export interface ChatMessage {
   error?: string;
   /** ce qui n'a pas pu être envoyé au modèle, faute de place dans le contexte */
   contextNote?: string;
+  /** remplissage estimé du contexte à l'envoi, en % */
+  contextPct?: number;
 }
 
 export interface Conversation {
@@ -194,6 +196,8 @@ export interface Conversation {
   /** skills actifs dans cette conversation */
   skills?: ActiveSkill[];
   messages: ChatMessage[];
+  /** résumé des échanges trop anciens pour le contexte ; `turns` = nombre d'échanges couverts */
+  summary?: { turns: number; text: string };
   createdAt: number;
   updatedAt: number;
 }

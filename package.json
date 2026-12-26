@@ -21,7 +21,7 @@
   "author": "AppMaker Studio",
   "license": "UNLICENSED",
   "dependencies": {
-    "@wonderwhy-er/desktop-commander": "0.3.4"
+    "@wonderwhy-er/desktop-commander": "0.3.9"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

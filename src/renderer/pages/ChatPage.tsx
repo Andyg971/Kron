@@ -269,6 +269,7 @@ const SUGGEST_CODE = [
 export function ChatPage({ active, mode, conversationId, onConversation, pendingAttach, clearAttach }: Props) {
   const { model, models, ollama, refreshConversations, settings, saveSettings, toast, mcp, setModel } = useStore();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const contextPct = [...messages].reverse().find((m) => m.contextPct !== undefined)?.contextPct;
   const [convId, setConvId] = useState<string | null>(conversationId);
   const [chatMode, setChatModeState] = useState<ChatMode>(mode === 'code' ? 'code' : mode === 'reverse' ? 'reverse' : savedMode());
   const setChatMode = (m: ChatMode) => { setChatModeState(m); if (mode === 'chat') { try { localStorage.setItem('kron.chatMode2', m); } catch { /* ignore */ } } };
@@ -497,6 +498,11 @@ export function ChatPage({ active, mode, conversationId, onConversation, pending
       </div>
       <SelectionMenu container={scrollRef} busy={!!runId} onQuote={addQuote} onAsk={(q, prompt) => send(prompt, undefined, { quotes: [q], keepDraft: true })} />
       <div className="composer-wrap">
+        {contextPct !== undefined && (
+          <div className="stats" title="Estimation de la place occupée dans le contexte du modèle. Au-delà, les anciens échanges sont résumés.">
+            Contexte ≈ {contextPct} % <progress max={100} value={contextPct} />
+          </div>
+        )}
         <div className="composer">
           {showPrompts && (
             <PromptTemplates draft={input} toast={toast} onClose={() => setShowPrompts(false)}
