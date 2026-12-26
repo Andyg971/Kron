@@ -82,7 +82,7 @@ export function SettingsPage() {
 
         <div style={{ marginTop: 16 }}>
           <b>Commandes auto-approuvées</b>
-          <div className="small muted" style={{ marginBottom: 6 }}>Une par ligne. Une commande commençant exactement par l’un de ces préfixes s’exécute sans confirmation. C’est la seule liste permise en lecture seule. Les commandes composées (; | & &gt;) et les commandes dangereuses demandent toujours confirmation.</div>
+          <div className="small muted" style={{ marginBottom: 6 }}>Une par ligne. Une commande commençant exactement par l’un de ces préfixes s’exécute sans confirmation. Les commandes composées (; | & &gt;) et les commandes dangereuses demandent toujours confirmation.</div>
           <textarea className="textarea" rows={6} value={cmds} onChange={(e) => setCmds(e.target.value)} onBlur={() => saveSettings({ autoApproveCommands: cmds.split('\n').map((x) => x.trim()).filter(Boolean) })} />
         </div>
       </div>

@@ -14,7 +14,7 @@ Windows 10/11 64 bits · macOS 12+ Apple Silicon · [toutes les versions](https:
 ![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple&logoColor=white)
 ![Electron](https://img.shields.io/badge/Electron-React%20%2B%20TypeScript-47848F?logo=electron&logoColor=white)
 ![Local](https://img.shields.io/badge/100%25-local-2ea44f)
-![Version](https://img.shields.io/badge/version-1.2.1-blue)
+![Version](https://img.shields.io/badge/version-1.9.5-blue)
 
 </div>
 
@@ -44,7 +44,7 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 | **Outils MCP** | État des serveurs, liste des outils (activables un par un), **journal des actions avec annulation**. |
 | **Performances** | CPU, RAM, GPU en direct, modèle chargé (répartition CPU/GPU), bouton **Vérifier l'utilisation GPU** (lance un vrai `ollama ps`). |
 | **Connecteurs IA** | Ce qui tourne en local (Ollama) et les services en ligne que vous ajoutez : Anthropic, OpenAI, Mistral, Groq, OpenRouter, DeepSeek ou tout service compatible OpenAI. Clés chiffrées par le système. |
-| **Paramètres** | Mode d'accès, dossiers autorisés, choix du modèle par mode, modèle d'embedding, modèle de vision, raccourci de la question rapide, **tâches planifiées**, dictée vocale (Whisper), skills et rtk, serveurs MCP supplémentaires (ex. Ghidra). |
+| **Paramètres** | Dossiers autorisés, choix du modèle par mode, modèle d'embedding, modèle de vision, raccourci de la question rapide, **tâches planifiées**, dictée vocale (Whisper), skills et rtk, serveurs MCP supplémentaires (ex. Ghidra). |
 
 **Question rapide** : `Ctrl+Maj+Espace` (`⌘⇧Espace` sur Mac) ouvre une petite fenêtre au-dessus de n'importe quelle application, avec le texte que vous venez de copier. Voir [Question rapide](#question-rapide).
 
@@ -56,7 +56,7 @@ Résultat : une IA qui peut vraiment travailler sur vos projets, **sans cloud, s
 >
 > **Appels d'outils écrits en texte** — un modèle annoncé comme compatible « tool calling » ne l'est pas toujours en pratique : `qwen2.5-coder:7b` écrit parfois son appel sous forme de bloc ```json au lieu du format natif. Kron exécute désormais aussi ces appels-là, au lieu de les ignorer silencieusement.
 
-> **« Je n'ai pas accès à vos fichiers »** — un petit modèle répond parfois cela alors que les outils lui sont bel et bien transmis. C'est une invention de sa part, pas un défaut de connexion : vérifiez dans **Outils MCP** que Desktop Commander est connecté. Le prompt de Kron lui interdit désormais cette réponse. Pensez aussi au mode d'accès : en **Lecture seule**, l'IA peut tout lire mais ne peut créer aucun fichier — en mode Programmation, un bandeau vous le rappelle, avec un bouton pour basculer.
+> **« Je n'ai pas accès à vos fichiers »** — un petit modèle répond parfois cela alors que les outils lui sont bel et bien transmis. C'est une invention de sa part, pas un défaut de connexion : vérifiez dans **Outils MCP** que Desktop Commander est connecté. Le prompt de Kron lui interdit désormais cette réponse.
 
 **Choix automatique du modèle** : chaque mode utilise par défaut le modèle le plus adapté (Rapide → `qwen2.5:3b`, Code → `qwen2.5-coder:7b`, Raisonnement → `qwen3:8b`, Reverse → `deepseek-coder:6.7b`). Modifiable dans les Paramètres.
 
@@ -219,6 +219,10 @@ Dans **Modèles** :
 - le **Conseiller** part de la mémoire de l'ordinateur et propose, pour chaque usage (rapide, programmation, raisonnement, images), le modèle le plus capable qui tient à l'aise, ainsi que la taille de contexte conseillée (bouton **Appliquer**). Chaque modèle installé est marqué *fluide*, *limite* ou *trop gros*. Ce sont des estimations à partir de la taille du modèle, pas des mesures ;
 - **Comparer deux modèles** pose la même question aux deux, l'un après l'autre pour qu'ils ne se partagent pas la mémoire, et affiche les réponses côte à côte avec le temps total, le délai avant le premier mot et les tokens par seconde.
 
+## Conversations longues
+
+Un modèle local lit une quantité de texte limitée (réglage **taille du contexte**). La jauge **Contexte ≈ %** au-dessus de la saisie montre la place occupée. Quand elle manque, Kron raccourcit les anciens résultats d'outils, puis remplace les plus anciens échanges par un résumé écrit par le modèle (ce qui ajoute un temps de calcul), et le signale sous la réponse. L'historique enregistré reste complet. Les chiffres sont des estimations.
+
 ## Répondre à un passage sélectionné
 
 Dans une conversation, **sélectionnez du texte** (dans une réponse du modèle ou dans l'un de vos messages) puis **clic droit** : un menu apparaît.
@@ -291,7 +295,7 @@ Limites : 4 000 caractères par skill (un prompt long ralentit le premier token 
 
 - **Kron n'installe rien.** S'il trouve `rtk`, il l'utilise ; sinon *Paramètres → rtk* affiche les commandes d'installation à lancer vous-même (`brew install rtk` ou `cargo install --git https://github.com/rtk-ai/rtk`), puis « Revérifier ».
 - **Vérification** : un autre outil, « Rust Type Kit », porte aussi le nom `rtk`. Kron n'utilise le programme que si `rtk gain` répond, et le dit sinon.
-- **La sécurité ne voit rien de différent** : confirmations, mode lecture seule et liste « auto-approuvées » s'appliquent à la commande **d'origine** ; le journal garde cette commande et note « via rtk ». La carte d'outil porte une pastille `rtk`.
+- **La sécurité ne voit rien de différent** : confirmations et liste « auto-approuvées » s'appliquent à la commande **d'origine** ; le journal garde cette commande et note « via rtk ». La carte d'outil porte une pastille `rtk`.
 - **Seules les commandes simples** de la liste sont réécrites : jamais de `|`, `;`, `&`, `>`, `$( )` ni de retour à la ligne. Liste modifiable dans les Paramètres (par défaut : `git status|log|diff|show|branch`, `docker ps|images|logs`, `pytest`, `cargo test|build|clippy`, `go test`, `jest`, `vitest`, `ruff check`, `gh pr|issue list`).
 - La page **Outils MCP** exécute toujours la commande brute. Le bouton « Voir les économies » affiche `rtk gain`.
 - Kron ne lance jamais `rtk init`, qui modifierait la configuration de Claude Code ou d'autres agents.

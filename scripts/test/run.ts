@@ -853,6 +853,27 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
     const big = agent.fitContext([sys, { role: 'user', content: 'DEBUT ' + 'd'.repeat(20000) + ' FIN' }, call, { role: 'tool', content: 'e'.repeat(12000) }], 8000);
     ok(big.clipped && length(big.messages) <= 8000 && /^DEBUT/.test(big.messages[1].content) && / FIN$/.test(big.messages[1].content), 'tour en cours trop gros : raccourci, début et fin gardés');
     ok(big.messages[2].tool_calls![0].function.arguments.path === '/p' && call.tool_calls[0].function.arguments.content.length === 20000, 'les arguments d’outil sont raccourcis sur une copie');
+    {
+      const before = loadSettings();
+      saveSettings({ numCtx: 2048 });
+      const long = { id: 'c_resume', title: 't', mode: 'fast' as const, model: 'qwen2.5:3b', createdAt: 0, updatedAt: 0, messages: [1, 2, 3].flatMap((i) => [
+        { id: `u${i}`, role: 'user' as const, content: `question ${i} ` + 'a'.repeat(1500), createdAt: 0 },
+        { id: `a${i}`, role: 'assistant' as const, content: 'b'.repeat(1500), createdAt: 0 },
+      ]) };
+      saveConversation(long);
+      fake.state.script = [{ content: 'RESUME-DES-ECHANGES' }, { content: 'réponse' }];
+      const from = fake.state.requests.length;
+      const res = await runAgent({ conversationId: 'c_resume', text: 'suite', mode: 'fast', model: 'qwen2.5:3b' });
+      const sent = fake.state.requests.slice(from);
+      ok(sent.length === 2 && /RESUME-DES-ECHANGES/.test(sent[1].messages[1].content), 'les échanges retirés sont résumés et envoyés au modèle');
+      const answer = res.conv.messages.at(-1);
+      ok(/résumé/.test(answer.contextNote) && answer.contextPct > 0 && answer.contextPct <= 100 && res.conv.summary.turns > 0, 'la réponse signale le résumé et le remplissage du contexte');
+      fake.state.script = [{ content: 'réponse 2' }];
+      const again = fake.state.requests.length;
+      await runAgent({ conversationId: 'c_resume', text: 'et ?', mode: 'fast', model: 'qwen2.5:3b' });
+      ok(fake.state.requests.length - again <= 2, 'au plus un résumé puis la réponse au tour suivant');
+      saveSettings({ numCtx: before.numCtx });
+    }
     ok(agent.contextBudget(8192, [{ description: 'x'.repeat(3000) }]) < agent.contextBudget(8192) - 3000, 'la description des outils compte dans le budget');
   }
 
