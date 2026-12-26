@@ -135,6 +135,59 @@ export function matchesAutoApprove(command: string, list: string[]): boolean {
   });
 }
 
+/** Options qui font écrire un fichier, lire hors du dépôt ou lancer un programme (git accepte leurs abréviations). */
+const UNSAFE_FLAG = /^--(ou|no-i|ext|textc)/;
+const LISTING_CMD = /^(ls|dir|gci|get-childitem)$/i;
+
+/**
+ * Une commande de la liste n'est auto-approuvée que si ses arguments restent dans les dossiers autorisés.
+ * Desktop Commander lance les commandes depuis le dossier personnel : les chemins relatifs partent de là.
+ * Tout ce que Kron ne sait pas lire sans ambiguïté (variables, jokers, parenthèses…) demande confirmation.
+ */
+export function staysInside(command: string, list: string[], allowed: string[]): boolean {
+  const c = command.trim();
+  const win = process.platform === 'win32';
+  const prefix = list.map((p) => p.trim()).filter((p) => p && matchesAutoApprove(c, [p])).sort((a, b) => b.length - a.length)[0];
+  if (!prefix) return false;
+  const rest = c.slice(prefix.length).trim();
+  if (/[$(){}*?[\]]/.test(rest)) return false;
+  // Sous Windows « \\ » sépare les dossiers ; ailleurs il masque des caractères (/e\tc).
+  if (win ? /[%@\u2018-\u201f]/.test(rest) : rest.includes('\\')) return false;
+
+  const tokens: string[] = [];
+  const re = /\s*(?:"([^"]*)"|'([^']*)'|([^\s"',]+))(?=[\s,]|$)[\s,]*/y;
+  while (re.lastIndex < rest.length) {
+    const m = re.exec(rest);
+    if (!m) return false; // guillemets au milieu d'un mot : "/e""tc"
+    tokens.push(m[1] ?? m[2] ?? m[3]);
+  }
+
+  const outside = (p: string) => {
+    if (/^[\\/]{2}/.test(p)) return true; // partage réseau : ne pas même le consulter
+    // PowerShell : « Env: », « HKLM:\ » ou « -Path:x » ne sont pas des fichiers
+    if (win && p.includes(':') && !/^[a-z]:[\\/][^:]*$/i.test(p)) return true;
+    const explicit = path.isAbsolute(p) || p.startsWith('~') || p.split(/[\\/]/).includes('..');
+    return (explicit || fs.existsSync(expandPath(p))) && !isInsideAllowed(p, allowed);
+  };
+
+  const program = prefix.split(/\s+/)[0];
+  let paths = 0;
+  for (const t of tokens) {
+    if (!t.startsWith('-')) {
+      if (outside(t)) return false;
+      paths++;
+      continue;
+    }
+    if (UNSAFE_FLAG.test(t) || (program === 'file' && /^(-[a-zA-Z]*C|--compile)/.test(t))) return false;
+    // valeur collée à l'option : --files-from=x, -f/etc/passwd, -fliste.txt
+    const eq = t.indexOf('=');
+    const values = eq >= 0 ? [t.slice(eq + 1)] : t.startsWith('--') ? [] : [t.slice(2), t.slice(t.search(/[~\\/]|$/))];
+    if (values.some((v) => v && outside(v))) return false;
+  }
+  // « ls » sans chemin liste le dossier personnel
+  return !(LISTING_CMD.test(prefix) && !paths && !isInsideAllowed(os.homedir(), allowed));
+}
+
 export interface Decision {
   allowed: boolean;
   needsConfirm: boolean;
@@ -171,7 +224,9 @@ export function evaluate(tool: string, args: any, s: Settings, opts: { readOnlyH
 
   if (tool === 'start_process' || tool === 'interact_with_process') {
     const cmd = String(tool === 'start_process' ? args?.command ?? '' : args?.input ?? '');
-    const auto = matchesAutoApprove(cmd, s.autoApproveCommands);
+    const listed = matchesAutoApprove(cmd, s.autoApproveCommands);
+    const auto = listed && staysInside(cmd, s.autoApproveCommands, s.allowedFolders);
+    if (listed && !auto) reasons.push('Commande auto-approuvée, mais ses arguments peuvent sortir des dossiers autorisés');
     if (s.accessMode === 'readonly' && !(tool === 'start_process' && auto)) {
       return block('Mode lecture seule : seules les commandes de la liste « auto-approuvées » sont permises. Passez en mode modification pour exécuter d’autres commandes.');
     }

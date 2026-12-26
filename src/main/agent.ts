@@ -160,17 +160,83 @@ function toOllamaMessages(conv: Conversation, sys: string, native: boolean): oll
       else out.push({ role: 'user', content: `<tool_result name="${m.toolName}">\n${m.content}\n</tool_result>` });
     }
   }
-  // Gestion du contexte : on raccourcit les anciens résultats d'outils si la conversation devient trop longue.
-  const budget = loadSettings().numCtx * 3; // ≈ caractères
-  let total = out.reduce((n, m) => n + m.content.length, 0);
-  for (let i = 1; i < out.length - 4 && total > budget; i++) {
-    const m = out[i];
-    if ((m.role === 'tool' || m.content.startsWith('<tool_result')) && m.content.length > 400) {
-      total -= m.content.length - 300;
-      m.content = m.content.slice(0, 300) + '\n…[ancien résultat tronqué pour économiser le contexte]';
-    }
-  }
   return out;
+}
+
+type Msg = ollama.OllamaChatMessage;
+
+/** Estimation prudente : 3 caractères par token en moyenne (français et code). */
+const CHARS_PER_TOKEN = 3;
+
+const size = (m: Msg) => m.content.length + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0);
+const isResult = (m: Msg) => m.role === 'tool' || (m.role === 'user' && m.content.startsWith('<tool_result'));
+
+/** Garde le début et la fin : la demande est en tête, une erreur est souvent en queue. */
+function clip(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const head = Math.ceil(max * 0.7);
+  return `${text.slice(0, head)}\n…[${text.length - max} caractères retirés pour tenir dans le contexte]…\n${text.slice(text.length - (max - head))}`;
+}
+
+/** Place laissée aux messages : le contexte moins un quart pour la réponse et la description des outils. */
+export function contextBudget(numCtx: number, tools?: unknown): number {
+  return Math.max(2000, Math.floor(numCtx * 0.75) * CHARS_PER_TOKEN - (tools ? JSON.stringify(tools).length : 0));
+}
+
+/**
+ * Fait tenir la conversation dans le budget avant l'envoi : sinon Ollama coupe le début sans prévenir.
+ * Dans l'ordre : anciens résultats d'outils raccourcis, anciens échanges retirés, puis le tour en cours raccourci.
+ * L'historique enregistré n'est jamais modifié.
+ */
+export function fitContext(messages: Msg[], budget: number): { messages: Msg[]; dropped: number; clipped: boolean } {
+  const [sys, ...rest] = messages.map((m) => ({ ...m }));
+  let total = messages.reduce((n, m) => n + size(m), 0);
+  const set = (m: Msg, content: string) => { total -= m.content.length - content.length; m.content = content; };
+
+  for (let i = 0; i < rest.length - 4 && total > budget; i++) {
+    if (isResult(rest[i]) && rest[i].content.length > 400) set(rest[i], rest[i].content.slice(0, 300) + '\n…[ancien résultat tronqué pour économiser le contexte]');
+  }
+
+  // Un échange commence à chaque message de l'utilisateur ; le dernier est toujours gardé.
+  let dropped = 0;
+  while (total > budget) {
+    const next = rest.findIndex((m, i) => i > 0 && m.role === 'user' && !isResult(m));
+    if (next < 0) break;
+    total -= rest.splice(0, next).reduce((n, m) => n + size(m), 0);
+    dropped++;
+  }
+  if (dropped) {
+    const note = '\n(Earlier exchanges of this conversation were removed to fit the context. Say so if you need them.)';
+    sys.content += note;
+    total += note.length;
+  }
+
+  // Le tour en cours dépasse encore : on raccourcit toujours le plus gros morceau, jusqu'à un minimum lisible.
+  let clipped = false;
+  const FLOOR = 600;
+  while (total > budget) {
+    const parts: { len: number; cut: (max: number) => void }[] = [];
+    for (const m of rest) {
+      if (m.content.length > FLOOR) parts.push({ len: m.content.length, cut: (max) => set(m, clip(m.content, max)) });
+      m.tool_calls?.forEach((c, i) => {
+        for (const [k, v] of Object.entries(c.function.arguments ?? {})) {
+          if (typeof v !== 'string' || v.length <= FLOOR) continue;
+          parts.push({ len: v.length, cut: (max) => {
+            const before = size(m);
+            m.tool_calls = m.tool_calls!.map((x, j) => (j === i ? { function: { ...x.function, arguments: { ...x.function.arguments, [k]: clip(v, max) } } } : x));
+            total -= before - size(m);
+          } });
+        }
+      });
+    }
+    const big = parts.sort((a, b) => b.len - a.len)[0];
+    if (!big) break;
+    const before = total;
+    big.cut(Math.max(FLOOR - 100, big.len - (total - budget) - 100));
+    clipped = true;
+    if (total >= before) break;
+  }
+  return { messages: [sys, ...rest], dropped, clipped };
 }
 
 export interface RunInput {
@@ -304,7 +370,13 @@ export async function run(input: RunInput, emit: Emit, confirm: Confirm): Promis
 
       let nativeCalls: { function: { name: string; arguments: any } }[] = [];
       try {
-        for await (const ch of ollama.chat({ model: input.model, messages: toOllamaMessages({ ...conv, messages: conv.messages.slice(0, -1) }, sys, native), tools, signal: ctrl.signal, think })) {
+        const fit = fitContext(toOllamaMessages({ ...conv, messages: conv.messages.slice(0, -1) }, sys, native), contextBudget(loadSettings().numCtx, tools));
+        const notes = [
+          fit.dropped ? `${fit.dropped} ancien(s) échange(s) non envoyé(s) au modèle` : '',
+          fit.clipped ? 'demande ou résultats en cours raccourcis' : '',
+        ].filter(Boolean);
+        if (notes.length) msg.contextNote = `Contexte plein : ${notes.join(', ')}.`;
+        for await (const ch of ollama.chat({ model: input.model, messages: fit.messages, tools, signal: ctrl.signal, think })) {
           if (ch.thinking) { msg.thinking = (msg.thinking || '') + ch.thinking; emit({ type: 'thinking', runId: input.runId, messageId: msg.id, content: ch.thinking }); }
           if (ch.content) { msg.content += ch.content; emit({ type: 'token', runId: input.runId, messageId: msg.id, content: ch.content }); }
           if (ch.toolCalls.length) nativeCalls.push(...ch.toolCalls);
