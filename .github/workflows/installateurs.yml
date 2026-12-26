@@ -1,0 +1,41 @@
+# Construit les installateurs sans rien publier : les fichiers sont à télécharger en bas de la page du lancement.
+name: Installateurs
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/eloquent-archimedes-po9ihx]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run dist:win -- --publish never
+      - run: node scripts/smoke-packaged.mjs release/win-unpacked/Kron.exe release/win-unpacked/resources/app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kron-Windows
+          path: release/*.exe
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run dist:mac -- --publish never
+      - run: node scripts/smoke-packaged.mjs release/mac-arm64/Kron.app/Contents/MacOS/Kron release/mac-arm64/Kron.app/Contents/Resources/app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kron-macOS
+          path: release/*.dmg
+          if-no-files-found: error
