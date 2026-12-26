@@ -2,8 +2,6 @@
 name: Installateurs
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/eloquent-archimedes-po9ihx]
 
 jobs:
   windows:
