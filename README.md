@@ -14,7 +14,7 @@ Windows 10/11 64 bits · macOS 12+ Apple Silicon · [toutes les versions](https:
 ![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple&logoColor=white)
 ![Electron](https://img.shields.io/badge/Electron-React%20%2B%20TypeScript-47848F?logo=electron&logoColor=white)
 ![Local](https://img.shields.io/badge/100%25-local-2ea44f)
-![Version](https://img.shields.io/badge/version-1.9.6-blue)
+![Version](https://img.shields.io/badge/version-1.9.7-blue)
 
 </div>
 
@@ -95,7 +95,12 @@ Si Ollama n'est pas installé ou ne répond pas, Kron affiche un bandeau qui pro
 
 ### Mises à jour
 
-Kron vérifie au démarrage (si vous êtes en ligne) s'il existe une Release plus récente sur GitHub. Si oui, un bandeau **« Nouvelle version disponible »** propose le téléchargement du fichier adapté à votre ordinateur. Rien n'est installé automatiquement : téléchargez, ouvrez l'installateur (ou glissez l'app dans *Applications* sur Mac) **par-dessus l'ancienne version** — vos réglages, conversations et journal sont conservés.
+Kron vérifie au démarrage, puis toutes les 6 heures (si vous êtes en ligne), s'il existe une Release plus récente sur GitHub. Si oui, il la **télécharge en arrière-plan**, vérifie son empreinte SHA-256, puis affiche **« Redémarrer et installer »** : Kron se ferme, se remplace et se rouvre. Si vous ne cliquez pas, la mise à jour s'installe quand vous quittez Kron. Vos réglages, conversations et journal sont conservés.
+
+- **Pas de téléchargement automatique** : désactivez-le dans *Paramètres → Mises à jour* ; le bandeau propose alors un bouton **Mettre à jour**.
+- **✕** ignore cette version.
+- **Sur Mac**, Kron doit être dans *Applications*. macOS peut demander d'autoriser Kron à modifier des apps (*Réglages Système → Confidentialité et sécurité → Gestion des apps*). Si le remplacement échoue, l'ancienne version reste en place et le bandeau propose l'installation à la main.
+- **Version portable Windows** : à remplacer à la main.
 
 ### Depuis les sources
 

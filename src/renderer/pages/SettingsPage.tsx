@@ -88,6 +88,14 @@ export function SettingsPage() {
       </div>
 
       <div className="card" style={{ marginBottom: 14 }}>
+        <h3>Mises à jour</h3>
+        <div className="row">
+          <div style={{ flex: 1 }}><b>Télécharger automatiquement les nouvelles versions</b><div className="small muted">En arrière-plan (environ 150 Mo). L’installation se fait au redémarrage de Kron ou quand vous le quittez.</div></div>
+          <Toggle checked={settings.autoUpdate} onChange={(v) => saveSettings({ autoUpdate: v })} />
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 14 }}>
         <h3>Modèle par mode</h3>
         <div className="row" style={{ marginBottom: 10 }}>
           <div style={{ flex: 1 }}><b>Choisir automatiquement le modèle selon le mode</b><div className="small muted">Le bon modèle est chargé quand vous changez de mode. Si un modèle n’est pas installé, Kron prend le plus proche.</div></div>

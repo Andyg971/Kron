@@ -13,6 +13,8 @@ import { readJournal, undo, undoRun, housekeeping } from '../../src/main/journal
 import * as system from '../../src/main/system';
 import * as ghSetup from '../../src/main/ghidra-setup';
 import * as update from '../../src/main/update';
+import * as updater from '../../src/main/update-install';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import * as winState from '../../src/main/window-state';
 import * as design from '../../src/main/design';
 import * as providers from '../../src/main/providers';
@@ -752,6 +754,50 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   const none = await update.check(wb + '/api/none', '1.3.4');
   ok(!none.available && !none.error, 'aucune Release publiée : silence (pas d’erreur affichée)');
   ok(!(await update.check('http://127.0.0.1:1/api', '1.3.4')).available, 'hors ligne : aucune alerte, aucun plantage');
+
+  // Téléchargement vérifié
+  const upFile = path.join(T, 'maj', 'Kron.dmg');
+  let lastPct = 0;
+  await updater.fetchVerified(wb + '/dl/good.zip', goodSha, upFile, (p) => { lastPct = p; });
+  ok(fs.readFileSync(upFile).equals(zipBuf) && lastPct === 100, 'mise à jour téléchargée, empreinte vérifiée, progression jusqu’à 100 %');
+  await updater.fetchVerified('http://127.0.0.1:1/absent', goodSha, upFile, () => {});
+  ok(true, 'fichier déjà téléchargé : pas de second téléchargement');
+  fs.rmSync(upFile);
+  const badUp = await updater.fetchVerified(wb + '/dl/bad.zip', goodSha, upFile, () => {}).then(() => '', (e) => String(e.message));
+  ok(/empreinte/.test(badUp) && fs.readdirSync(path.dirname(upFile)).length === 0, 'mise à jour altérée : refusée et supprimée');
+  ok(updater.bundleOf('/Applications/Kron.app/Contents/MacOS/Kron') === '/Applications/Kron.app' && updater.bundleOf('/usr/bin/node') === null, 'emplacement de Kron.app retrouvé');
+  ok(!!updater.blocker(), 'lancé depuis les sources : pas d’installation automatique');
+
+  if (process.platform !== 'win32') {
+    // Remplacement réel sur de faux dossiers, avec un vrai processus à attendre.
+    const root = path.join(T, 'Mes Applications'), bundle = path.join(root, 'Kron.app'), fresh = path.join(root, '.new.app'), old = path.join(root, '.old.app');
+    const put = (d: string, v: string) => { fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'v'), v); };
+    const swap = (pid: number) => spawnSync('/bin/sh', ['-c', updater.SWAP_SCRIPT, 'maj', String(pid), bundle, fresh, old, '0']);
+    put(bundle, '1'); put(fresh, '2'); put(old, 'reste');
+    const alive = spawn('sleep', ['1'], { stdio: 'ignore' });
+    const swapping = spawn('/bin/sh', ['-c', updater.SWAP_SCRIPT, 'maj', String(alive.pid), bundle, fresh, old, '0']);
+    const ended = new Promise((r) => swapping.on('close', r));
+    await new Promise((r) => setTimeout(r, 400));
+    ok(fs.readFileSync(path.join(bundle, 'v'), 'utf8') === '1', 'l’application n’est pas touchée tant que Kron tourne');
+    await ended;
+    ok(fs.readFileSync(path.join(bundle, 'v'), 'utf8') === '2' && fs.readdirSync(root).length === 1, 'Kron fermé : application remplacée, rien ne traîne');
+    swap(999999); // nouvelle version absente
+    ok(fs.readFileSync(path.join(bundle, 'v'), 'utf8') === '2' && fs.readdirSync(root).length === 1, 'remplacement impossible : ancienne version remise en place');
+  }
+  if (process.platform === 'darwin') {
+    // Vrai .dmg contenant une petite Kron.app signée ad hoc.
+    const src = path.join(T, 'dmg-src'), c = path.join(src, 'Kron.app', 'Contents'), dmg = path.join(T, 'k.dmg'), staged = path.join(T, '.Kron-nouvelle.app');
+    fs.mkdirSync(path.join(c, 'MacOS'), { recursive: true }); fs.mkdirSync(path.join(c, 'Resources', 'app'), { recursive: true });
+    fs.writeFileSync(path.join(c, 'Info.plist'), '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>Kron</string><key>CFBundleIdentifier</key><string>test.kron</string></dict></plist>');
+    fs.copyFileSync('/bin/echo', path.join(c, 'MacOS', 'Kron'));
+    fs.writeFileSync(path.join(c, 'Resources', 'app', 'package.json'), '{"version":"9.9.9"}');
+    execFileSync('codesign', ['--force', '--deep', '--sign', '-', path.join(src, 'Kron.app')]);
+    execFileSync('hdiutil', ['create', '-srcfolder', src, '-volname', 'Kron', '-format', 'UDZO', dmg]);
+    await updater.stageFromDmg(dmg, staged, '9.9.9');
+    ok(fs.existsSync(path.join(staged, 'Contents', 'MacOS', 'Kron')), 'Kron.app extraite du .dmg, signature et version contrôlées');
+    const wrong = await updater.stageFromDmg(dmg, staged, '9.9.8').then(() => '', (e) => String(e.message));
+    ok(/Version inattendue/.test(wrong) && !fs.existsSync(staged), 'mauvaise version dans le .dmg : refusée et supprimée');
+  }
 
   const asset = await ghSetup.latestGhidra(wb + '/api/ghidra');
   ok(asset.name.endsWith('_20260101.zip') && asset.sha256 === goodSha, 'archive Ghidra officielle et empreinte SHA-256 lues dans la Release');
