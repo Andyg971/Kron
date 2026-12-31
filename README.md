@@ -104,7 +104,7 @@ Kron vérifie au démarrage, puis toutes les 6 heures (si vous êtes en ligne), 
 
 ### Depuis les sources
 
-Prérequis : **Node.js 20+**, et **Ollama** installé.
+Prérequis : **Node.js 22.12 ou plus** (`node -v` pour vérifier), et **Ollama** installé.
 
 ```bash
 git clone https://github.com/Andyg971/Kron.git

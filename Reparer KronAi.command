@@ -71,6 +71,7 @@ ok "Version : $VERSION"
 
 # ---------- 3. Dépendances (corrige l'erreur MCP) ----------
 step "Réinstallation propre des dépendances"
+node "$DIR/scripts/check-node.cjs" || fin 1
 printf "  Suppression de node_modules…\n"
 rm -rf "$DIR/node_modules" "$DIR/package-lock.json"
 printf "  npm install (2 à 5 minutes la première fois)…\n"

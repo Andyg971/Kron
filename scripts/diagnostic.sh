@@ -23,8 +23,7 @@ fi
 title "Node.js (nécessaire pour installer et lancer Kron)"
 if command -v node >/dev/null 2>&1; then
   v=$(node -v)
-  maj=$(echo "$v" | sed 's/^v\([0-9]*\).*/\1/')
-  [ "$maj" -ge 20 ] 2>/dev/null && ok "Node $v" || warn "Node $v — la version 20 ou plus est recommandée"
+  if node "$(dirname "$0")/check-node.cjs" 2>/dev/null; then ok "Node $v"; else err "Node $v — la version 22.12 ou plus est nécessaire (https://nodejs.org, LTS)"; fi
   command -v npm >/dev/null 2>&1 && ok "npm $(npm -v)" || err "npm introuvable"
 else
   err "Node.js introuvable — https://nodejs.org"

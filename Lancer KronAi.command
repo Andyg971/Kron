@@ -14,7 +14,8 @@ fail() {
   exit 1
 }
 
-command -v node >/dev/null 2>&1 || fail "Node.js est introuvable. Installez-le depuis https://nodejs.org (version 20 ou plus)."
+command -v node >/dev/null 2>&1 || fail "Node.js est introuvable. Installez-le depuis https://nodejs.org (version 22.12 ou plus)."
+node scripts/check-node.cjs || fail "Version de Node.js trop ancienne."
 
 if [ ! -d node_modules ]; then
   echo "Première utilisation : installation des dépendances…"
