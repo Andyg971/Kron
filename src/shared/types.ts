@@ -54,6 +54,8 @@ export interface Settings {
   whisperModel: string;
   /** langue parlée : code ISO (fr, en…) ou « auto » */
   whisperLanguage: string;
+  /** télécharger les nouvelles versions de Kron en arrière-plan */
+  autoUpdate: boolean;
 }
 
 export interface WhisperStatus {
@@ -512,6 +514,14 @@ export interface UpdateInfo {
   available: boolean;
   url?: string;
   download?: string;
+  /** empreinte du fichier à télécharger, fournie par GitHub */
+  sha256?: string;
   name?: string;
   error?: string;
+  /** pourquoi Kron ne peut pas s'installer tout seul ici (absent = il peut) */
+  blocked?: string;
+  /** l'installation automatique de cette version a déjà échoué */
+  failed?: boolean;
 }
+
+export interface UpdateState { phase: 'idle' | 'downloading' | 'preparing' | 'ready' | 'error'; pct?: number; error?: string }

@@ -65,6 +65,7 @@ export const DEFAULT_SETTINGS: Settings = {
   whisperPath: '',
   whisperModel: '',
   whisperLanguage: 'fr',
+  autoUpdate: true,
 };
 
 /** N'accepte qu'une URL Ollama locale : les fichiers ne doivent jamais partir vers un service externe. */

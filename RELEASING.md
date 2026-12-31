@@ -13,4 +13,6 @@ Les utilisateurs sont prévenus d'une nouvelle version dès qu'une **Release** p
    - **Publish release** (pas « Save draft » ni « pre-release » : le bandeau les ignore)
 4. Le bouton de téléchargement du README (`/releases/latest/download/…`) pointe automatiquement vers la dernière Release.
 
+Kron s'installe tout seul à partir de ces fichiers : le `.dmg` doit contenir `Kron.app`, et sa version doit être celle du tag.
+
 Le bandeau choisit le fichier selon le système : `…arm64.dmg` sur Mac Apple Silicon, un `.exe` dont le nom contient `Setup` ou `Install` sous Windows (`Installer-Kron.exe` convient).

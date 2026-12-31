@@ -1,5 +1,4 @@
-// Vérifie s'il existe une Release GitHub plus récente. Aucune installation automatique :
-// l'utilisateur est simplement prévenu et ouvre la page de téléchargement.
+// Vérifie s'il existe une Release GitHub plus récente. L'installation est dans update-install.ts.
 import { app, shell } from 'electron';
 import type { UpdateInfo } from '../shared/types';
 
@@ -18,11 +17,12 @@ export function isNewer(latest: string, current: string): boolean {
 }
 
 /** Fichier d'installation adapté à cet ordinateur dans la Release. */
-function pickAsset(assets: { name: string; browser_download_url: string }[]): string | undefined {
+interface ReleaseAsset { name: string; browser_download_url: string; digest?: string }
+export function pickAsset(assets: ReleaseAsset[]): ReleaseAsset | undefined {
   const rx = process.platform === 'darwin'
-    ? (process.arch === 'arm64' ? /arm64\.dmg$/i : /\.dmg$/i)
+    ? (process.arch === 'arm64' ? /arm64\.dmg$/i : /^(?!.*arm64).*\.dmg$/i)
     : process.platform === 'win32' ? /(setup|install).*\.exe$/i : /\.AppImage$/i;
-  return assets.find((a) => rx.test(a.name))?.browser_download_url;
+  return assets.find((a) => rx.test(a.name));
 }
 
 export async function check(api = RELEASES_API, current = app.getVersion()): Promise<UpdateInfo> {
@@ -34,7 +34,9 @@ export async function check(api = RELEASES_API, current = app.getVersion()): Pro
     if (rel.draft || rel.prerelease) return base;
     const latest = String(rel.tag_name || '').replace(/^v/i, '');
     if (!latest) return base;
-    return { current, latest, available: isNewer(latest, current), url: rel.html_url || RELEASES_PAGE, download: pickAsset(rel.assets || []), name: rel.name || undefined };
+    const asset = pickAsset(rel.assets || []);
+    const sha256 = /^sha256:([0-9a-f]{64})$/i.exec(asset?.digest || '')?.[1].toLowerCase();
+    return { current, latest, available: isNewer(latest, current), url: rel.html_url || RELEASES_PAGE, download: asset?.browser_download_url, sha256, name: rel.name || undefined };
   } catch (e: any) {
     // Hors ligne : silencieux, Kron fonctionne sans Internet.
     return { ...base, error: String(e?.message || e) };
