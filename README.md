@@ -14,7 +14,7 @@ Windows 10/11 64 bits · macOS 12+ Apple Silicon · [toutes les versions](https:
 ![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple&logoColor=white)
 ![Electron](https://img.shields.io/badge/Electron-React%20%2B%20TypeScript-47848F?logo=electron&logoColor=white)
 ![Local](https://img.shields.io/badge/100%25-local-2ea44f)
-![Version](https://img.shields.io/badge/version-1.9.6-blue)
+![Version](https://img.shields.io/badge/version-1.9.7-blue)
 
 </div>
 
