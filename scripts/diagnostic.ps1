@@ -21,7 +21,7 @@ Title "Node.js (necessaire pour installer et lancer Kron)"
 $node = Get-Command node -ErrorAction SilentlyContinue
 if ($node) {
   $v = (& node -v)
-  if ([int]($v.TrimStart('v').Split('.')[0]) -ge 20) { Ok "Node $v" } else { Warn "Node $v : version 20 ou plus recommandee (nodejs.org, LTS)" }
+  if ([version]($v.TrimStart('v').Split('-')[0]) -ge [version]'22.12.0') { Ok "Node $v" } else { Err "Node $v : version 22.12 ou plus necessaire (nodejs.org, LTS)" }
   Ok ("npm " + (& npm -v))
 } else { Err "Node.js introuvable : installez la version LTS depuis https://nodejs.org puis rouvrez PowerShell." }
 
