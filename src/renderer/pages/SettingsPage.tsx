@@ -82,8 +82,16 @@ export function SettingsPage() {
 
         <div style={{ marginTop: 16 }}>
           <b>Commandes auto-approuvées</b>
-          <div className="small muted" style={{ marginBottom: 6 }}>Une par ligne. Une commande commençant exactement par l’un de ces préfixes s’exécute sans confirmation. C’est la seule liste permise en lecture seule. Les commandes composées (; | & &gt;) et les commandes dangereuses demandent toujours confirmation.</div>
+          <div className="small muted" style={{ marginBottom: 6 }}>Une par ligne. Une commande commençant exactement par l’un de ces préfixes s’exécute sans confirmation. Les commandes composées (; | & &gt;) et les commandes dangereuses demandent toujours confirmation.</div>
           <textarea className="textarea" rows={6} value={cmds} onChange={(e) => setCmds(e.target.value)} onBlur={() => saveSettings({ autoApproveCommands: cmds.split('\n').map((x) => x.trim()).filter(Boolean) })} />
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3>Mises à jour</h3>
+        <div className="row">
+          <div style={{ flex: 1 }}><b>Télécharger automatiquement les nouvelles versions</b><div className="small muted">En arrière-plan (environ 150 Mo). L’installation se fait au redémarrage de Kron ou quand vous le quittez.</div></div>
+          <Toggle checked={settings.autoUpdate} onChange={(v) => saveSettings({ autoUpdate: v })} />
         </div>
       </div>
 

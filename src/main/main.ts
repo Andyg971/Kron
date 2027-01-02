@@ -11,6 +11,7 @@ import * as ghidra from './ghidra';
 import * as setup from './setup';
 import * as ghSetup from './ghidra-setup';
 import * as update from './update';
+import * as updater from './update-install';
 import * as providers from './providers';
 import { isCloudModel } from '../shared/cloud';
 import * as design from './design';
@@ -382,8 +383,14 @@ function registerIpc() {
   h('ghsetup:install', () => ghSetup.install((e) => send('ghsetup:event', e)));
   h('ghsetup:cancel', () => ghSetup.cancel());
 
-  // Mises à jour : simple information + lien vers la Release
-  h('update:check', () => update.check());
+  // Mises à jour : téléchargement en arrière-plan, installation à la fermeture
+  updater.setListener((s) => send('update:event', s));
+  h('update:check', () => updater.checkForUpdate());
+  h('update:info', () => updater.getInfo());
+  h('update:state', () => updater.getState());
+  h('update:download', () => { void updater.download(); return true; });
+  h('update:cancel', () => updater.cancel());
+  h('update:restart', () => updater.restart());
   h('update:open', (url: string) => update.open(url));
 
   // ---------- Connecteurs IA (local + API en ligne) ----------
@@ -470,6 +477,7 @@ else {
   });
   app.on('activate', () => { if (!win) createWindow(); });
   app.on('window-all-closed', () => app.quit());
+  app.on('quit', () => updater.applyOnQuit());
   // Arrêt propre des serveurs MCP avant de quitter.
   let cleaned = false;
   app.on('before-quit', (e) => {

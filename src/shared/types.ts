@@ -54,6 +54,8 @@ export interface Settings {
   whisperModel: string;
   /** langue parlée : code ISO (fr, en…) ou « auto » */
   whisperLanguage: string;
+  /** télécharger les nouvelles versions de Kron en arrière-plan */
+  autoUpdate: boolean;
 }
 
 export interface WhisperStatus {
@@ -181,6 +183,10 @@ export interface ChatMessage {
   stats?: { evalCount?: number; evalDurationMs?: number; tokensPerSec?: number };
   aborted?: boolean;
   error?: string;
+  /** ce qui n'a pas pu être envoyé au modèle, faute de place dans le contexte */
+  contextNote?: string;
+  /** remplissage estimé du contexte à l'envoi, en % */
+  contextPct?: number;
 }
 
 export interface Conversation {
@@ -192,6 +198,8 @@ export interface Conversation {
   /** skills actifs dans cette conversation */
   skills?: ActiveSkill[];
   messages: ChatMessage[];
+  /** résumé des échanges trop anciens pour le contexte ; `turns` = nombre d'échanges couverts */
+  summary?: { turns: number; text: string };
   createdAt: number;
   updatedAt: number;
 }
@@ -506,6 +514,14 @@ export interface UpdateInfo {
   available: boolean;
   url?: string;
   download?: string;
+  /** empreinte du fichier à télécharger, fournie par GitHub */
+  sha256?: string;
   name?: string;
   error?: string;
+  /** pourquoi Kron ne peut pas s'installer tout seul ici (absent = il peut) */
+  blocked?: string;
+  /** l'installation automatique de cette version a déjà échoué */
+  failed?: boolean;
 }
+
+export interface UpdateState { phase: 'idle' | 'downloading' | 'preparing' | 'ready' | 'error'; pct?: number; error?: string }

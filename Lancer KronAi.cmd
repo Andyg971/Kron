@@ -3,6 +3,13 @@ REM Lance Kron depuis les sources. La fenetre noire se ferme des que l'applicati
 cd /d "%~dp0"
 title Demarrage de Kron
 
+where node >nul 2>nul
+if errorlevel 1 (
+  echo Node.js est introuvable. Installez-le depuis https://nodejs.org ^(version 22.12 ou plus^).
+  goto :err
+)
+node scripts\check-node.cjs || goto :err
+
 if not exist node_modules (
   echo Premiere utilisation : installation des dependances, cela peut prendre quelques minutes...
   call npm install || goto :err

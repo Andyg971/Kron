@@ -1,13 +1,13 @@
 {
   "name": "kronai",
-  "version": "1.9.5",
+  "version": "1.9.8",
   "description": "Kron — interface locale pour Ollama (Ollama + MCP Desktop Commander + Ghidra)",
   "main": "dist/main.cjs",
   "scripts": {
     "build:main": "node scripts/build-main.mjs",
     "build:renderer": "vite build",
     "build": "npm run build:main && npm run build:renderer",
-    "start": "node scripts/ensure-electron.mjs && npm run build && electron .",
+    "start": "node scripts/check-node.cjs && node scripts/ensure-electron.mjs && npm run build && electron .",
     "dev": "concurrently -k -n vite,main,app \"vite\" \"node scripts/build-main.mjs --watch\" \"wait-on tcp:127.0.0.1:5199 dist/main.cjs && cross-env KRONAI_DEV_URL=http://127.0.0.1:5199 electron .\"",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/test-backend.mjs",
@@ -20,8 +20,11 @@
   },
   "author": "AppMaker Studio",
   "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "dependencies": {
-    "@wonderwhy-er/desktop-commander": "0.3.4"
+    "@wonderwhy-er/desktop-commander": "0.3.9"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

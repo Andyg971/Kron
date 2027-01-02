@@ -13,6 +13,8 @@ import { readJournal, undo, undoRun, housekeeping } from '../../src/main/journal
 import * as system from '../../src/main/system';
 import * as ghSetup from '../../src/main/ghidra-setup';
 import * as update from '../../src/main/update';
+import * as updater from '../../src/main/update-install';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import * as winState from '../../src/main/window-state';
 import * as design from '../../src/main/design';
 import * as providers from '../../src/main/providers';
@@ -439,6 +441,19 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(r.tools[0].status === 'blocked', 'lecture d’URL bloquée (aucune sortie réseau)');
   ok(!evaluate('start_process', { command: 'echo hi; rm -rf /' }, { ...loadSettings(), accessMode: 'modify' }).risk.match(/safe/), 'commande chaînée jamais auto-approuvée');
   ok(matchesAutoApprove('ollama ps', ['ollama ps']) && !matchesAutoApprove('ollama psx', ['ollama ps']), 'auto-approbation par préfixe exact');
+  {
+    const s = { ...loadSettings(), accessMode: 'modify' as const, autoApproveCommands: ['git status', 'git diff', 'git log', 'ls', 'dir', 'file'] };
+    const asks = (command: string) => evaluate('start_process', { command }, s).needsConfirm;
+    const inside = path.join(ALLOWED, 'main.c');
+    ok([`ls "${ALLOWED}"`, `file ${inside}`, `git diff ${inside}`, 'git status', 'git log -5 --oneline origin/main'].every((c) => !asks(c)), 'arguments dans les dossiers autorisés : sans confirmation');
+    const secret = path.join(OUTSIDE, 'secret.txt');
+    ok([
+      `git diff --no-index /dev/null ${secret}`, `git log -1 --output=${secret}`, 'git log -1 --outp=x', `ls ${OUTSIDE}`, `ls "${OUTSIDE}"`,
+      'ls ..', `ls ${ALLOWED}/../outside`, 'ls ~', 'ls', 'ls -R', 'ls .*', 'ls $HOME', 'ls {/etc,}', 'ls /e""tc', `file -f${secret}`,
+      `file --files-from=${secret}`, 'file -C -m x', 'dir (iwr http://example.com)', 'git diff --ext-diff',
+    ].every(asks), 'arguments hors des dossiers autorisés ou ambigus : confirmation');
+    ok(!evaluate('start_process', { command: `ls ${OUTSIDE}` }, { ...s, accessMode: 'readonly' }).allowed, 'lecture seule : une commande qui sort des dossiers autorisés est bloquée');
+  }
   ok(evaluate('start_process', { command: 'Start-Process powershell -Verb RunAs' }, { ...loadSettings(), accessMode: 'modify' }).risk === 'admin', 'commande admin détectée');
   ok(evaluate('start_process', { command: 'Remove-Item -Recurse C:\\x' }, { ...loadSettings(), accessMode: 'modify' }).risk === 'irreversible', 'suppression shell = irréversible');
 
@@ -748,6 +763,50 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   ok(!none.available && !none.error, 'aucune Release publiée : silence (pas d’erreur affichée)');
   ok(!(await update.check('http://127.0.0.1:1/api', '1.3.4')).available, 'hors ligne : aucune alerte, aucun plantage');
 
+  // Téléchargement vérifié
+  const upFile = path.join(T, 'maj', 'Kron.dmg');
+  let lastPct = 0;
+  await updater.fetchVerified(wb + '/dl/good.zip', goodSha, upFile, (p) => { lastPct = p; });
+  ok(fs.readFileSync(upFile).equals(zipBuf) && lastPct === 100, 'mise à jour téléchargée, empreinte vérifiée, progression jusqu’à 100 %');
+  await updater.fetchVerified('http://127.0.0.1:1/absent', goodSha, upFile, () => {});
+  ok(true, 'fichier déjà téléchargé : pas de second téléchargement');
+  fs.rmSync(upFile);
+  const badUp = await updater.fetchVerified(wb + '/dl/bad.zip', goodSha, upFile, () => {}).then(() => '', (e) => String(e.message));
+  ok(/empreinte/.test(badUp) && fs.readdirSync(path.dirname(upFile)).length === 0, 'mise à jour altérée : refusée et supprimée');
+  ok(updater.bundleOf('/Applications/Kron.app/Contents/MacOS/Kron') === '/Applications/Kron.app' && updater.bundleOf('/usr/bin/node') === null, 'emplacement de Kron.app retrouvé');
+  ok(!!updater.blocker(), 'lancé depuis les sources : pas d’installation automatique');
+
+  if (process.platform !== 'win32') {
+    // Remplacement réel sur de faux dossiers, avec un vrai processus à attendre.
+    const root = path.join(T, 'Mes Applications'), bundle = path.join(root, 'Kron.app'), fresh = path.join(root, '.new.app'), old = path.join(root, '.old.app');
+    const put = (d: string, v: string) => { fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'v'), v); };
+    const swap = (pid: number) => spawnSync('/bin/sh', ['-c', updater.SWAP_SCRIPT, 'maj', String(pid), bundle, fresh, old, '0']);
+    put(bundle, '1'); put(fresh, '2'); put(old, 'reste');
+    const alive = spawn('sleep', ['1'], { stdio: 'ignore' });
+    const swapping = spawn('/bin/sh', ['-c', updater.SWAP_SCRIPT, 'maj', String(alive.pid), bundle, fresh, old, '0']);
+    const ended = new Promise((r) => swapping.on('close', r));
+    await new Promise((r) => setTimeout(r, 400));
+    ok(fs.readFileSync(path.join(bundle, 'v'), 'utf8') === '1', 'l’application n’est pas touchée tant que Kron tourne');
+    await ended;
+    ok(fs.readFileSync(path.join(bundle, 'v'), 'utf8') === '2' && fs.readdirSync(root).length === 1, 'Kron fermé : application remplacée, rien ne traîne');
+    swap(999999); // nouvelle version absente
+    ok(fs.readFileSync(path.join(bundle, 'v'), 'utf8') === '2' && fs.readdirSync(root).length === 1, 'remplacement impossible : ancienne version remise en place');
+  }
+  if (process.platform === 'darwin') {
+    // Vrai .dmg contenant une petite Kron.app signée ad hoc.
+    const src = path.join(T, 'dmg-src'), c = path.join(src, 'Kron.app', 'Contents'), dmg = path.join(T, 'k.dmg'), staged = path.join(T, '.Kron-nouvelle.app');
+    fs.mkdirSync(path.join(c, 'MacOS'), { recursive: true }); fs.mkdirSync(path.join(c, 'Resources', 'app'), { recursive: true });
+    fs.writeFileSync(path.join(c, 'Info.plist'), '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>Kron</string><key>CFBundleIdentifier</key><string>test.kron</string></dict></plist>');
+    fs.copyFileSync('/bin/echo', path.join(c, 'MacOS', 'Kron'));
+    fs.writeFileSync(path.join(c, 'Resources', 'app', 'package.json'), '{"version":"9.9.9"}');
+    execFileSync('codesign', ['--force', '--deep', '--sign', '-', path.join(src, 'Kron.app')]);
+    execFileSync('hdiutil', ['create', '-srcfolder', src, '-volname', 'Kron', '-format', 'UDZO', dmg]);
+    await updater.stageFromDmg(dmg, staged, '9.9.9');
+    ok(fs.existsSync(path.join(staged, 'Contents', 'MacOS', 'Kron')), 'Kron.app extraite du .dmg, signature et version contrôlées');
+    const wrong = await updater.stageFromDmg(dmg, staged, '9.9.8').then(() => '', (e) => String(e.message));
+    ok(/Version inattendue/.test(wrong) && !fs.existsSync(staged), 'mauvaise version dans le .dmg : refusée et supprimée');
+  }
+
   const asset = await ghSetup.latestGhidra(wb + '/api/ghidra');
   ok(asset.name.endsWith('_20260101.zip') && asset.sha256 === goodSha, 'archive Ghidra officielle et empreinte SHA-256 lues dans la Release');
   const dest = path.join(T, 'Outils-test');
@@ -832,6 +891,45 @@ async function runAgent(input: Partial<agent.RunInput>, answers: boolean[] = [])
   fs.writeFileSync(bin, Buffer.from('MZ\x90\x00binaire de test'));
   ok(evaluate('ghidra_decompile', { path: bin }, loadSettings()).needsConfirm === false, 'analyse Ghidra = lecture seule, sans confirmation');
   ok(evaluate('ghidra_decompile', { path: path.join(OUTSIDE, 'x.exe') }, loadSettings()).allowed === false, 'binaire hors dossiers autorisés refusé');
+
+  {
+    console.log('\n[Contexte : ce qui est envoyé au modèle tient dans le budget]');
+    const length = (list: any[]) => list.reduce((n, m) => n + m.content.length + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0), 0);
+    const sys = { role: 'system' as const, content: 'consigne' };
+    const old = [1, 2, 3].flatMap((i) => [{ role: 'user' as const, content: `question ${i} ` + 'a'.repeat(3000) }, { role: 'assistant' as const, content: 'b'.repeat(3000) }]);
+    const last = { role: 'user' as const, content: 'dernière question' };
+    const same = agent.fitContext([sys, last], 8000);
+    ok(!same.dropped && !same.clipped && same.messages[1].content === last.content, 'conversation courte : envoyée telle quelle');
+    const cut = agent.fitContext([sys, ...old, last], 8000);
+    ok(cut.dropped === 2 && length(cut.messages) <= 8000 && cut.messages[1].content.startsWith('question 3') && cut.messages.at(-1)!.content === last.content, 'les plus anciens échanges sont retirés en entier');
+    ok(/removed to fit/.test(cut.messages[0].content) && sys.content === 'consigne', 'le modèle est prévenu, l’historique d’origine est intact');
+    const call = { role: 'assistant' as const, content: '', tool_calls: [{ function: { name: 'write_file', arguments: { path: '/p', content: 'c'.repeat(20000) } } }] };
+    const big = agent.fitContext([sys, { role: 'user', content: 'DEBUT ' + 'd'.repeat(20000) + ' FIN' }, call, { role: 'tool', content: 'e'.repeat(12000) }], 8000);
+    ok(big.clipped && length(big.messages) <= 8000 && /^DEBUT/.test(big.messages[1].content) && / FIN$/.test(big.messages[1].content), 'tour en cours trop gros : raccourci, début et fin gardés');
+    ok(big.messages[2].tool_calls![0].function.arguments.path === '/p' && call.tool_calls[0].function.arguments.content.length === 20000, 'les arguments d’outil sont raccourcis sur une copie');
+    {
+      const before = loadSettings();
+      saveSettings({ numCtx: 2048 });
+      const long = { id: 'c_resume', title: 't', mode: 'fast' as const, model: 'qwen2.5:3b', createdAt: 0, updatedAt: 0, messages: [1, 2, 3].flatMap((i) => [
+        { id: `u${i}`, role: 'user' as const, content: `question ${i} ` + 'a'.repeat(1500), createdAt: 0 },
+        { id: `a${i}`, role: 'assistant' as const, content: 'b'.repeat(1500), createdAt: 0 },
+      ]) };
+      saveConversation(long);
+      fake.state.script = [{ content: 'RESUME-DES-ECHANGES' }, { content: 'réponse' }];
+      const from = fake.state.requests.length;
+      const res = await runAgent({ conversationId: 'c_resume', text: 'suite', mode: 'fast', model: 'qwen2.5:3b' });
+      const sent = fake.state.requests.slice(from);
+      ok(sent.length === 2 && /RESUME-DES-ECHANGES/.test(sent[1].messages[1].content), 'les échanges retirés sont résumés et envoyés au modèle');
+      const answer = res.conv.messages.at(-1);
+      ok(/résumé/.test(answer.contextNote) && answer.contextPct > 0 && answer.contextPct <= 100 && res.conv.summary.turns > 0, 'la réponse signale le résumé et le remplissage du contexte');
+      fake.state.script = [{ content: 'réponse 2' }];
+      const again = fake.state.requests.length;
+      await runAgent({ conversationId: 'c_resume', text: 'et ?', mode: 'fast', model: 'qwen2.5:3b' });
+      ok(fake.state.requests.length - again <= 2, 'au plus un résumé puis la réponse au tour suivant');
+      saveSettings({ numCtx: before.numCtx });
+    }
+    ok(agent.contextBudget(8192, [{ description: 'x'.repeat(3000) }]) < agent.contextBudget(8192) - 3000, 'la description des outils compte dans le budget');
+  }
 
   const parsed = ghidra.parseOutput(bin, EXPORT, 1000);
   ok(parsed.functions.length === 3 && parsed.decompiled.length === 2 && parsed.strings.length === 2, 'lecture de l’export Ghidra (fonctions, chaînes, pseudo-code)');
